@@ -9,10 +9,10 @@ const supabase = url && key ? createClient(url, key) : null;
 const PAGE_SIZE = 500;
 
 const fieldStyle = {
-  width: "100%", padding: 13, borderRadius: 9, border: "1px solid #64748b",
-  fontSize: 16, boxSizing: "border-box", background: "#fff", color: "#111827",
+  width: "100%", padding: 13, borderRadius: 9, border: "1px solid #3272a9",
+  fontSize: 16, boxSizing: "border-box", background: "#eaf5ff", color: "#10233e",
 };
-const cardStyle = { padding: 15, background: "#1e293b", borderRadius: 10, marginBottom: 10 };
+const cardStyle = { padding: 18, background: "linear-gradient(145deg, rgba(17,46,81,.96), rgba(8,27,53,.96))", border: "1px solid rgba(64,185,255,.28)", boxShadow: "0 8px 24px rgba(0,0,0,.2)", borderRadius: 14, marginBottom: 12 };
 
 async function fetchAll(table, columns, orderColumn) {
   const rows = [];
@@ -136,14 +136,37 @@ export default function Home() {
   }), [enderecos, buscaEndereco, vinculosByEndereco, materialByCode]);
 
   return (
-    <main style={{ minHeight: "100vh", background: "#101827", color: "white", padding: "24px 18px", fontFamily: "Arial, sans-serif" }}>
+    <main className="roma-shell" style={{ minHeight: "100vh", color: "white", padding: "0 16px 40px", fontFamily: "Arial, sans-serif" }}>
+      <style>{`
+        .roma-shell { background: radial-gradient(ellipse at 55% -10%, rgba(0,156,255,.25), transparent 48%), repeating-linear-gradient(125deg, transparent 0 48px, rgba(30,115,190,.045) 49px 50px), linear-gradient(145deg,#031021,#071c36 54%,#020a17); }
+        .roma-header { position:relative; overflow:hidden; padding:25px 20px 22px; margin:0 -16px 24px; border-bottom:2px solid #08baff; background:linear-gradient(115deg,#020a15 0%,#092e57 48%,#03101f 100%); box-shadow:0 5px 28px rgba(0,167,255,.3), inset 0 -1px 12px rgba(0,180,255,.2); }
+        .roma-header:before { content:""; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(130deg,transparent 0 75px,rgba(51,175,255,.08) 76px 78px); }
+        .roma-header-inner { position:relative; max-width:1000px; margin:auto; display:flex; gap:18px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+        .roma-brand { font-size:clamp(31px,7vw,55px); line-height:.92; font-weight:1000; font-style:italic; letter-spacing:1px; color:#f7fbff; text-shadow:0 2px 1px #64768d,0 4px 0 #233c58,0 0 22px rgba(126,213,255,.55); }
+        .roma-brand-sub { font-size:clamp(15px,3vw,23px); font-weight:700; letter-spacing:4px; margin-top:7px; color:#d9eaff; }
+        .roma-headline { font-size:clamp(18px,4vw,29px); font-weight:800; font-style:italic; color:white; text-shadow:0 0 16px rgba(0,190,255,.5); }
+        .roma-headline-sub { color:#99dfff; font-size:14px; margin-top:6px; }
+        .roma-rule { width:100%; height:3px; margin-top:14px; background:linear-gradient(90deg,transparent,#00bfff,#c5f8ff,#00bfff,transparent); box-shadow:0 0 13px #00bfff; }
+        .roma-panel { background:linear-gradient(150deg,rgba(9,37,72,.95),rgba(5,20,41,.95)); border:1px solid rgba(43,175,255,.32); border-radius:17px; padding:20px; box-shadow:0 12px 34px rgba(0,0,0,.24); }
+        .roma-shell h2 { color:#f6fbff; text-shadow:0 0 13px rgba(0,159,255,.25); }
+        .roma-shell input:focus { outline:2px solid #25bfff; outline-offset:2px; }
+        .roma-shell button { transition:filter .15s ease, transform .15s ease; }
+        .roma-shell button:hover { filter:brightness(1.13); }
+        .roma-nav-button { box-shadow:inset 0 1px 0 rgba(255,255,255,.12); }
+        @media(max-width:600px){ .roma-header { padding:23px 16px 20px; } .roma-panel { padding:15px; } }
+      `}</style>
+      <header className="roma-header">
+        <div className="roma-header-inner">
+          <div aria-label="Roma Dublados"><div className="roma-brand">ROMA</div><div className="roma-brand-sub">DUBLADOS</div></div>
+          <div><div className="roma-headline">ROMA WMS</div><div className="roma-headline-sub">Gestão de Almoxarifado · Endereçamento</div></div>
+          <div className="roma-rule" />
+        </div>
+      </header>
       <div style={{ maxWidth: 1000, margin: "0 auto" }}>
-        <h1 style={{ fontSize: 34, marginBottom: 10 }}>ROMA WMS</h1>
-        <p>Roma Dublados | Gestão de Almoxarifado</p>
-        <hr style={{ borderColor: "#475569", marginBottom: 24 }} />
+
 
         {!authReady ? <p>Verificando acesso...</p> : !sessao ? (
-          <section style={{ maxWidth: 420, marginTop: 35 }}>
+          <section className="roma-panel" style={{ maxWidth: 420, margin: "35px auto" }}>
             <h2>Acesso ao sistema</h2>
             <p>Entre com sua conta autorizada.</p>
             <form onSubmit={entrar} style={{ display: "grid", gap: 14 }}>
@@ -161,8 +184,8 @@ export default function Home() {
 
             <nav aria-label="Seções do almoxarifado" style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "25px 0" }}>
               {[["materiais", "Materiais"], ["enderecos", "Endereçamento"]].map(([id, label]) => (
-                <button key={id} type="button" onClick={() => setAba(id)} aria-pressed={aba === id}
-                  style={{ padding: "12px 18px", borderRadius: 9, border: "1px solid #64748b", background: aba === id ? "#2563eb" : "#1e293b", color: "white", fontSize: 15, fontWeight: "bold", cursor: "pointer" }}>
+                <button className="roma-nav-button" key={id} type="button" onClick={() => setAba(id)} aria-pressed={aba === id}
+                  style={{ padding: "12px 18px", borderRadius: 9, border: "1px solid #39a9e9", background: aba === id ? "linear-gradient(110deg,#0878d7,#00a8ec)" : "#143052", color: "white", fontSize: 15, fontWeight: "bold", cursor: "pointer" }}>
                   {label}
                 </button>
               ))}
