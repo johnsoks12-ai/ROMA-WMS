@@ -33,6 +33,8 @@ export default function Home() {
   const [materiais, setMateriais] = useState([]);
   const [enderecos, setEnderecos] = useState([]);
   const [vinculos, setVinculos] = useState([]);
+  const [saldos, setSaldos] = useState([]);
+  const [recarregar, setRecarregar] = useState(0);
   const [busca, setBusca] = useState("");
   const [buscaEndereco, setBuscaEndereco] = useState("");
   const [aba, setAba] = useState("materiais");
@@ -61,19 +63,20 @@ export default function Home() {
 
   useEffect(() => {
     if (!sessao?.user?.id || !supabase) {
-      setMateriais([]); setEnderecos([]); setVinculos([]); return;
+      setMateriais([]); setEnderecos([]); setVinculos([]); setSaldos([]); return;
     }
     let mounted = true;
     async function load() {
       setCarregando(true); setErro(""); setAvisos([]);
       const results = await Promise.allSettled([
         fetchAll("materiais", "id,codigo,descricao,variante", "codigo"),
-        fetchAll("enderecos", "codigo,area,descricao,confirmado,ativo", "codigo"),
+        fetchAll("enderecos", "id,codigo,area,descricao,confirmado,ativo", "codigo"),
         fetchAll("vinculos_propostos", "codigo_material,codigo_endereco,situacao", "codigo_endereco"),
+        fetchAll("saldos", "material_id,endereco_id,quantidade", "endereco_id"),
       ]);
       if (!mounted) return;
       const warnings = [];
-      const setters = [setMateriais, setEnderecos, setVinculos];
+      const setters = [setMateriais, setEnderecos, setVinculos, setSaldos];
       results.forEach((result, index) => {
         if (result.status === "fulfilled") setters[index](result.value);
         else { setters[index]([]); warnings.push(result.reason.message); }
@@ -83,7 +86,7 @@ export default function Home() {
     }
     load();
     return () => { mounted = false; };
-  }, [sessao?.user?.id]);
+  }, [sessao?.user?.id, recarregar]);
 
   async function entrar(event) {
     event.preventDefault();
@@ -112,6 +115,17 @@ export default function Home() {
     }
     return map;
   }, [vinculos]);
+  const saldosByEndereco = useMemo(() => {
+    const map = new Map();
+    for (const saldo of saldos) {
+      const porMaterial = map.get(saldo.endereco_id) ?? new Map();
+      porMaterial.set(saldo.material_id, (porMaterial.get(saldo.material_id) ?? 0) + Number(saldo.quantidade ?? 0));
+      map.set(saldo.endereco_id, porMaterial);
+    }
+    return map;
+  }, [saldos]);
+  const materialById = useMemo(() => new Map(materiais.map(m => [m.id, m])), [materiais]);
+  const formatQuantidade = (valor) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(valor);
   const enderecosByCode = useMemo(() => new Map(enderecos.map(e => [e.codigo, e])), [enderecos]);
   const linksByMaterial = useMemo(() => {
     const map = new Map();
@@ -269,11 +283,15 @@ export default function Home() {
               <section>
                 <div className="roma-kicker">Módulo 02 / localização</div><h2>Mapa de endereçamento</h2>
                 <p>Endereços cadastrados: <strong>{enderecos.length}</strong> · Confirmados: <strong>{enderecos.filter(e => e.confirmado === true).length}</strong> · Vínculos confirmados: <strong>{vinculos.filter(v => v.situacao === "confirmado").length}</strong></p>
-                <p style={{ color: "#cbd5e1", lineHeight: 1.5 }}>Mapeamento aprovado administrativamente. A conferência das quantidades em estoque é realizada separadamente.</p>
+                <p style={{ color: "#cbd5e1", lineHeight: 1.5 }}>Mapeamento aprovado administrativamente. As quantidades abaixo são os saldos registrados em cada endereço físico no Supabase.</p>
+                <button type="button" onClick={() => setRecarregar(n => n + 1)} disabled={carregando} style={{ padding: "10px 16px", marginBottom: 14, background: "#0868a8", border: "1px solid #3ce9ff", color: "white", cursor: "pointer" }}>Atualizar estoque</button>
                 <input style={fieldStyle} aria-label="Pesquisar endereços" placeholder="Pesquisar endereço, área ou material" value={buscaEndereco} onChange={e => setBuscaEndereco(e.target.value)} />
                 <p style={{ color: "#cbd5e1" }}>Resultados: {enderecosFiltrados.length}</p>
                 {enderecosFiltrados.map(e => {
                   const links = vinculosByEndereco.get(e.codigo) ?? [];
+                  const saldoLocal = saldosByEndereco.get(e.id) ?? new Map();
+                  const materialIds = new Set([...saldoLocal.keys(), ...links.map(v => materialByCode.get(v.codigo_material)?.id).filter(Boolean)]);
+                  const itens = [...materialIds].map(id => ({ material: materialById.get(id), id, quantidade: saldoLocal.get(id) ?? 0 })).sort((a,b) => (a.material?.descricao ?? "").localeCompare(b.material?.descricao ?? "", "pt-BR"));
                   return <article key={e.codigo} style={cardStyle}>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                       <strong>{e.codigo}</strong>
@@ -283,6 +301,15 @@ export default function Home() {
                     </div>
                     <p style={{ margin: "12px 0 6px" }}>{e.descricao}</p>
                     <small style={{ color: "#cbd5e1" }}>Área: {e.area} · {e.ativo ? "Ativo" : "Inativo"}</small>
+                    <div style={{ marginTop: 14, padding: 13, background: "rgba(0,188,255,.07)", border: "1px solid rgba(60,233,255,.35)" }}>
+                      <strong style={{ color: "#8ef5ff" }}>ESTOQUE NESTE ENDEREÇO</strong>
+                      {itens.length === 0 ? <p style={{ fontSize: 14, color: "#cbd5e1" }}>Sem saldo físico registrado ou vínculo identificado neste endereço.</p> :
+                        itens.map(item => <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "9px 0", borderBottom: "1px solid rgba(100,190,220,.18)" }}>
+                          <span>{item.material ? `${item.material.descricao}${item.material.variante ? ` — ${item.material.variante}` : ""}` : `Material ${item.id}`}</span>
+                          <strong style={{ whiteSpace: "nowrap", color: item.quantidade > 0 ? "#86efac" : "#fcd34d" }}>{formatQuantidade(item.quantidade)}</strong>
+                        </div>)}
+                      <small style={{ color: "#a7cbd8" }}>A unidade de medida (ex.: metros) ainda precisa ser conferida no cadastro. Saldos do endereço virtual não são atribuídos automaticamente às gaiolas.</small>
+                    </div>
                     <div style={{ marginTop: 12, borderTop: "1px solid #475569", paddingTop: 10 }}>
                       <strong style={{ fontSize: 14 }}>Materiais vinculados: {links.length}</strong>
                       {links.length === 0 ? <p style={{ fontSize: 13, color: "#cbd5e1" }}>Nenhum material vinculado cadastrado.</p> :
