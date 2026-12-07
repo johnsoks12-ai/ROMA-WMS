@@ -180,9 +180,9 @@ export default function Home() {
                     <strong>{m.codigo}</strong>
                     <p style={{ margin: "12px 0" }}>{m.descricao}</p>
                     {m.variante && <small>{m.variante}</small>}
-                    {links.length > 0 && <div style={{ marginTop: 12, fontSize: 13, color: "#fcd34d" }}>
+                    {links.length > 0 && <div style={{ marginTop: 12, fontSize: 13, color: "#cbd5e1" }}>
                       {links.map((v, i) => <div key={`${v.codigo_endereco}-${i}`}>
-                        Endereço proposto: {v.codigo_endereco} ({enderecosByCode.get(v.codigo_endereco)?.descricao ?? "descrição indisponível"}) — {v.situacao === "pendente_conferencia" ? "Pendente de conferência" : v.situacao}
+                        Endereço vinculado: {v.codigo_endereco} ({enderecosByCode.get(v.codigo_endereco)?.descricao ?? "descrição indisponível"}) — {v.situacao === "confirmado" ? "Confirmado" : v.situacao === "pendente_conferencia" ? "Pendente de conferência" : v.situacao}
                       </div>)}
                     </div>}
                   </article>;
@@ -191,8 +191,8 @@ export default function Home() {
             ) : (
               <section>
                 <h2>Mapa de endereçamento</h2>
-                <p>Endereços cadastrados: <strong>{enderecos.length}</strong> · Confirmados: <strong>{enderecos.filter(e => e.confirmado === true).length}</strong> · Vínculos propostos: <strong>{vinculos.length}</strong></p>
-                <p style={{ color: "#fcd34d", lineHeight: 1.5 }}>Os vínculos são sugestões e precisam de conferência física. Um endereço confirmado não significa que seus materiais propostos já foram conferidos.</p>
+                <p>Endereços cadastrados: <strong>{enderecos.length}</strong> · Confirmados: <strong>{enderecos.filter(e => e.confirmado === true).length}</strong> · Vínculos confirmados: <strong>{vinculos.filter(v => v.situacao === "confirmado").length}</strong></p>
+                <p style={{ color: "#cbd5e1", lineHeight: 1.5 }}>Mapeamento aprovado administrativamente. A conferência das quantidades em estoque é realizada separadamente.</p>
                 <input style={fieldStyle} aria-label="Pesquisar endereços" placeholder="Pesquisar endereço, área ou material" value={buscaEndereco} onChange={e => setBuscaEndereco(e.target.value)} />
                 <p style={{ color: "#cbd5e1" }}>Resultados: {enderecosFiltrados.length}</p>
                 {enderecosFiltrados.map(e => {
@@ -207,11 +207,11 @@ export default function Home() {
                     <p style={{ margin: "12px 0 6px" }}>{e.descricao}</p>
                     <small style={{ color: "#cbd5e1" }}>Área: {e.area} · {e.ativo ? "Ativo" : "Inativo"}</small>
                     <div style={{ marginTop: 12, borderTop: "1px solid #475569", paddingTop: 10 }}>
-                      <strong style={{ fontSize: 14 }}>Materiais vinculados (propostos): {links.length}</strong>
-                      {links.length === 0 ? <p style={{ fontSize: 13, color: "#cbd5e1" }}>Nenhum vínculo proposto cadastrado.</p> :
+                      <strong style={{ fontSize: 14 }}>Materiais vinculados: {links.length}</strong>
+                      {links.length === 0 ? <p style={{ fontSize: 13, color: "#cbd5e1" }}>Nenhum material vinculado cadastrado.</p> :
                         links.map((v, i) => <p key={`${v.codigo_material}-${i}`} style={{ fontSize: 14, lineHeight: 1.5, marginBottom: 8 }}>
                           {v.codigo_material} — {materialByCode.get(v.codigo_material)?.descricao ?? "Material não encontrado"}<br />
-                          <span style={{ color: "#fcd34d", fontSize: 12 }}>{v.situacao === "pendente_conferencia" ? "Pendente de conferência" : v.situacao}</span>
+                          <span style={{ color: v.situacao === "confirmado" ? "#86efac" : "#fcd34d", fontSize: 12 }}>{v.situacao === "confirmado" ? "Confirmado" : v.situacao === "pendente_conferencia" ? "Pendente de conferência" : v.situacao}</span>
                         </p>)}
                     </div>
                   </article>;
