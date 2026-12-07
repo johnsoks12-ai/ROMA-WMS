@@ -171,21 +171,56 @@ export default function Home() {
         .roma-dashboard { max-width:1050px;margin:0 auto; }
         @media(max-width:600px){ .roma-header { padding:31px 18px 22px; }.roma-panel { padding:22px 18px; }.roma-status { font-size:10px;letter-spacing:1.3px; }.roma-brand-sub { letter-spacing:6px; } }
         @media(prefers-reduced-motion:reduce){ .roma-shell button,.roma-shell article { transition:none; } }
+
+        /* Interface de comando industrial - versão de alto impacto */
+        .roma-shell { --cyan:#00e5ff; --ice:#c6faff; background:radial-gradient(ellipse at 80% 0%,#063d58 0%,transparent 43%),linear-gradient(150deg,#01040a,#04172b 53%,#01060c)!important; }
+        .hud-topline { height:35px;margin:0 -16px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 24px;background:#010a13;border-bottom:1px solid rgba(0,232,255,.45);font:700 11px 'Rajdhani',sans-serif;letter-spacing:2px;color:#72dced; }
+        .roma-header { padding:52px 22px 37px!important;background:radial-gradient(ellipse at 75% 20%,rgba(0,239,255,.24),transparent 44%),repeating-linear-gradient(90deg,transparent 0 69px,rgba(0,222,255,.035) 70px 71px),linear-gradient(120deg,#010811,#053451 50%,#010913)!important;border-bottom:2px solid #00e5ff; }
+        .roma-header-inner { min-height:190px; }
+        .roma-brand { font-size:clamp(74px,15vw,128px)!important;transform:skewX(-8deg);filter:drop-shadow(0 0 18px rgba(0,195,255,.4)); }
+        .hud-overline { font-size:12px;font-weight:800;letter-spacing:3px;color:#67dff0;margin-bottom:7px; }
+        .roma-headline { font-size:clamp(54px,10vw,95px)!important;line-height:1; }
+        .roma-headline em { color:#5af3ff;font-style:normal;text-shadow:0 0 30px rgba(0,230,255,.75); }
+        .hud-bars { display:flex;align-items:end;gap:5px;margin-top:18px;height:19px; }
+        .hud-bars i { display:block;width:14px;height:6px;background:#00d9ff;box-shadow:0 0 12px #00cfff;transform:skew(-24deg); }
+        .hud-bars i:nth-child(3n) { height:15px; }.hud-bars i:nth-child(4n) { opacity:.4; }
+        .hud-rail { display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 -16px 25px;padding:10px 22px;background:linear-gradient(90deg,#021321,#07334b,#021321);border-bottom:1px solid rgba(0,220,255,.35);font-size:11px;font-weight:800;letter-spacing:2px;color:#7ceaff; }
+        .roma-panel { border-radius:0 28px 0 28px!important;border:1px solid rgba(0,228,255,.72)!important;box-shadow:0 0 0 5px rgba(0,190,255,.045),0 22px 70px #000b,0 0 75px rgba(0,203,255,.17)!important; }
+        .login-panel { padding:34px!important; }
+        .hud-login-head { display:flex;align-items:center;gap:18px;padding-bottom:25px;border-bottom:1px solid rgba(78,224,255,.25);margin-bottom:25px; }
+        .hud-login-head>div:last-child { display:grid;gap:3px; }.hud-login-head strong {font-size:18px;letter-spacing:1.2px;color:#e8ffff}.hud-login-head small,.hud-tiny {font-size:11px;letter-spacing:2px;color:#74cfe6;font-weight:800}
+        .hud-emblem { flex:0 0 74px;height:74px;border:2px solid #18e4ff;display:grid;place-items:center;transform:rotate(45deg);box-shadow:0 0 24px #00d5ff77,inset 0 0 20px #00d5ff44; }
+        .hud-emblem-core { transform:rotate(-45deg);font:900 40px 'Barlow Condensed',sans-serif;color:#fff;text-shadow:0 0 18px #00dcff; }
+        .hud-divider {display:flex;align-items:center;justify-content:space-between;color:#60d8ec;letter-spacing:2px;font-size:11px;margin:20px 0;font-weight:800;}
+        .login-panel input { background:#04182b!important;color:#f4fdff!important;border:1px solid #227a99!important;border-radius:3px!important;min-height:54px; }
+        .login-panel input::placeholder { color:#a1c5d2; }
+        .login-panel button[type=submit] { min-height:55px;border-radius:3px!important;text-transform:uppercase;letter-spacing:3px!important;background:linear-gradient(100deg,#0063aa,#00cce9)!important;box-shadow:0 0 25px #00c8ff55!important; }
+        .hud-dashboard-banner { display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:190px;padding:26px 32px;margin:0 0 18px;background:linear-gradient(100deg,#051e35,#062e46 65%,#02121e);border:1px solid #187f9d;box-shadow:inset 0 0 35px #00bfff12,0 0 32px #00bfff13; }
+        .hud-dashboard-banner>div:first-child { display:grid;gap:8px; }.hud-dashboard-banner small { color:#61f2d2;letter-spacing:2px;font-weight:800; }.hud-dashboard-banner strong { font:900 clamp(32px,6vw,57px) 'Barlow Condensed',sans-serif;letter-spacing:2px; }.hud-dashboard-banner span {color:#a1d7e8;}
+        .hud-radar {flex:0 0 130px;width:130px;height:130px;border:2px solid #11ddf2;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 12px #00e5ff10,inset 0 0 28px #00d5ff55,0 0 24px #00d5ff44;background:repeating-radial-gradient(circle,transparent 0 22px,#00cfff33 23px 24px);}
+        .hud-radar-center {font:900 25px 'Barlow Condensed',sans-serif;letter-spacing:3px;color:#b6f9ff;text-shadow:0 0 14px #00dfff;}
+        .hud-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:25px;}.hud-metrics>div {padding:18px;background:linear-gradient(145deg,#06233b,#03101e);border:1px solid #176d8d;border-left:3px solid #00e1ff;display:grid;gap:4px;}.hud-metrics small,.hud-metrics span {color:#81c8d9;font-size:11px;letter-spacing:1.3px;font-weight:800;}.hud-metrics strong {font:900 37px 'Barlow Condensed',sans-serif;color:#fff;text-shadow:0 0 15px #00bfff88;}
+        .roma-shell article {border-radius:2px 18px 2px 18px!important;background:linear-gradient(125deg,#08233c,#04111f)!important;border:1px solid #155e7c!important;box-shadow:inset 0 1px 0 #4bc9ff22,0 8px 24px #0005;}
+        .roma-nav-button { border-radius:3px!important;letter-spacing:2px!important; }
+        @media(max-width:600px){.roma-header-inner {min-height:0;}.hud-rail {font-size:9px;letter-spacing:1px}.hud-overline {font-size:10px}.login-panel {padding:24px 18px!important}.hud-login-head {gap:14px}.hud-emblem {flex-basis:55px;height:55px}.hud-emblem-core {font-size:30px}.hud-login-head strong {font-size:15px}.hud-dashboard-banner {padding:18px;min-height:150px}.hud-radar {flex-basis:80px;width:80px;height:80px}.hud-metrics {gap:6px}.hud-metrics>div {padding:10px 7px}.hud-metrics small,.hud-metrics span {font-size:9px;letter-spacing:0}.hud-metrics strong {font-size:28px}}
       `}</style>
+      <div className="hud-topline"><span>◉ ROMA // INDUSTRIAL INTELLIGENCE</span><span>WMS · V2.0</span></div>
       <header className="roma-header">
         <div className="roma-header-inner">
           <div aria-label="Roma Dublados"><div className="roma-brand">ROMA</div><div className="roma-brand-sub">DUBLADOS</div></div>
-          <div><div className="roma-headline">ROMA WMS</div><div className="roma-headline-sub">CONTROLE INTELIGENTE · ALMOXARIFADO · ENDEREÇAMENTO</div></div>
+          <div className="hud-headline"><div className="hud-overline">SISTEMA DE GESTÃO INDUSTRIAL // 001</div><div className="roma-headline">ROMA <em>WMS</em></div><div className="roma-headline-sub">CONTROLE INTELIGENTE · ALMOXARIFADO · ENDEREÇAMENTO</div><div className="hud-bars"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div></div>
           <div className="roma-rule" /><div className="roma-status"><span>◈ ROMA DUBLADOS / CENTRO DE OPERAÇÕES</span><span><strong>●</strong> PAINEL OPERACIONAL · WMS</span></div>
         </div>
       </header>
+      <div className="hud-rail"><span>◈ OPERATIONAL INTERFACE</span><span>SECURE NETWORK / ROMA DUBLADOS</span></div>
       <div className="roma-dashboard">
 
 
         {!authReady ? <p>Verificando acesso...</p> : !sessao ? (
-          <section className="roma-panel" style={{ maxWidth: 420, margin: "35px auto" }}>
+          <section className="roma-panel login-panel" style={{ maxWidth: 510, margin: "35px auto" }}>
+            <div className="hud-login-head"><div className="hud-emblem"><div className="hud-emblem-core">R</div></div><div><span className="hud-tiny">ROMA DUBLADOS</span><strong>IDENTIFICAÇÃO DE OPERADOR</strong><small>ACESSO CONTROLADO // WMS</small></div></div>
             <div className="roma-kicker">Terminal seguro / autenticação</div><h2>Acesso ao sistema</h2>
-            <p>Entre com sua conta autorizada.</p>
+            <p>Entre com sua conta autorizada.</p><div className="hud-divider"><span>◈</span> CANAL CRIPTOGRAFADO <span>◈</span></div>
             <form onSubmit={entrar} style={{ display: "grid", gap: 14 }}>
               <input style={fieldStyle} type="email" placeholder="E-mail" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required />
               <input style={fieldStyle} type="password" placeholder="Senha" autoComplete="current-password" value={senha} onChange={e => setSenha(e.target.value)} required />
@@ -196,6 +231,8 @@ export default function Home() {
           </section>
         ) : (
           <section>
+            <div className="hud-dashboard-banner"><div><small>● TERMINAL AUTENTICADO / OPERAÇÃO ATIVA</small><strong>CENTRO DE CONTROLE</strong><span>Gestão inteligente de materiais e localização física</span></div><div className="hud-radar"><div className="hud-radar-center">WMS</div></div></div>
+            <div className="hud-metrics"><div><small>MATERIAIS CADASTRADOS</small><strong>{materiais.length}</strong><span>BASE DE DADOS</span></div><div><small>ENDEREÇOS MAPEADOS</small><strong>{enderecos.length}</strong><span>LOCALIZAÇÃO FÍSICA</span></div><div><small>VÍNCULOS CADASTRADOS</small><strong>{vinculos.length}</strong><span>CONFERÊNCIA INDIVIDUAL</span></div></div>
             <p style={{ overflowWrap: "anywhere" }}>Conectado: {sessao.user.email}</p>
             <button onClick={sair} style={{ padding: "10px 16px", borderRadius: 8, cursor: "pointer" }}>Sair</button>
 
