@@ -9,10 +9,10 @@ const supabase = url && key ? createClient(url, key) : null;
 const PAGE_SIZE = 500;
 
 const fieldStyle = {
-  width: "100%", padding: 13, borderRadius: 9, border: "1px solid #3272a9",
-  fontSize: 16, boxSizing: "border-box", background: "#eaf5ff", color: "#10233e",
+  width: "100%", padding: 13, borderRadius: 5, border: "1px solid #3e91b6",
+  fontSize: 16, boxSizing: "border-box", background: "#e5f5ff", color: "#10233e",
 };
-const cardStyle = { padding: 18, background: "linear-gradient(145deg, rgba(17,46,81,.96), rgba(8,27,53,.96))", border: "1px solid rgba(64,185,255,.28)", boxShadow: "0 8px 24px rgba(0,0,0,.2)", borderRadius: 14, marginBottom: 12 };
+const cardStyle = { padding: 20, background: "linear-gradient(135deg, rgba(13,42,72,.95), rgba(3,17,35,.97))", border: "1px solid rgba(64,185,255,.36)", boxShadow: "0 8px 24px rgba(0,0,0,.2)", borderRadius: 4, marginBottom: 12 };
 
 async function fetchAll(table, columns, orderColumn) {
   const rows = [];
@@ -138,43 +138,53 @@ export default function Home() {
   return (
     <main className="roma-shell" style={{ minHeight: "100vh", color: "white", padding: "0 16px 40px", fontFamily: "Arial, sans-serif" }}>
       <style>{`
-        .roma-shell { position:relative; isolation:isolate; background:radial-gradient(ellipse at 80% 0%,rgba(0,135,255,.26),transparent 42%),radial-gradient(ellipse at 0% 70%,rgba(0,198,255,.1),transparent 50%),linear-gradient(155deg,#020711,#06152b 55%,#020813); }
-        .roma-shell:before { content:""; position:fixed; inset:0; pointer-events:none; z-index:-1; opacity:.55; background-image:linear-gradient(rgba(22,135,220,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(22,135,220,.07) 1px,transparent 1px); background-size:42px 42px; mask-image:linear-gradient(to bottom,black,transparent 90%); }
-        .roma-header { position:relative; overflow:hidden; padding:34px 20px 26px; margin:0 -16px 30px; border-bottom:1px solid #2ed9ff; background:radial-gradient(circle at 72% 22%,rgba(12,162,255,.35),transparent 37%),linear-gradient(115deg,#010713 0%,#092b50 49%,#020b18 100%); box-shadow:0 6px 38px rgba(0,174,255,.23),inset 0 -1px 18px rgba(0,198,255,.22); }
-        .roma-header:before { content:""; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(125deg,transparent 0 90px,rgba(47,183,255,.08) 91px 93px),linear-gradient(90deg,transparent 45%,rgba(36,174,255,.06) 46%,transparent 47%); }
-        .roma-header:after { content:""; position:absolute; width:300px; height:300px; border:1px solid rgba(72,203,255,.17); border-radius:50%; right:-115px; top:-125px; box-shadow:0 0 0 26px rgba(14,139,255,.035),0 0 0 70px rgba(14,139,255,.025),inset 0 0 50px rgba(0,160,255,.11); pointer-events:none; }
-        .roma-header-inner { position:relative; z-index:1; max-width:1100px; margin:auto; display:flex; gap:18px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
-        .roma-brand { font-size:clamp(38px,8vw,66px); line-height:.88; font-weight:1000; font-style:italic; letter-spacing:1px; color:#f8fcff; text-shadow:0 2px 0 #7a91a8,0 5px 0 #203a56,0 0 32px rgba(130,218,255,.55); }
-        .roma-brand-sub { font-size:clamp(15px,3vw,22px); font-weight:800; letter-spacing:5px; margin-top:11px; color:#d8edff; }
-        .roma-headline { font-size:clamp(19px,4vw,32px); font-weight:900; font-style:italic; color:white; text-shadow:0 0 22px rgba(0,190,255,.65); }
-        .roma-headline-sub { color:#9de6ff; font-size:14px; margin-top:7px; letter-spacing:.3px; }
-        .roma-rule { width:100%; height:3px; margin-top:19px; background:linear-gradient(90deg,transparent,#00c8ff 18%,#e0ffff 50%,#00c8ff 82%,transparent); box-shadow:0 0 13px #00bfff,0 0 34px rgba(0,195,255,.5); }
-        .roma-panel { position:relative; overflow:hidden; background:linear-gradient(145deg,rgba(10,35,69,.96),rgba(3,13,30,.97)); border:1px solid rgba(65,207,255,.48); border-radius:20px; padding:25px; box-shadow:0 18px 60px rgba(0,0,0,.38),0 0 35px rgba(0,161,255,.1),inset 0 1px 0 rgba(194,244,255,.16); backdrop-filter:blur(14px); }
-        .roma-panel:before { content:""; position:absolute; height:3px; top:0; left:12%; right:12%; background:linear-gradient(90deg,transparent,#29d9ff,transparent); box-shadow:0 0 20px #00bfff; }
-        .roma-shell h2 { color:#f8fcff; text-shadow:0 0 16px rgba(0,184,255,.4); letter-spacing:.2px; }
-        .roma-shell input { box-shadow:inset 0 1px 5px rgba(0,0,0,.08); }
-        .roma-shell input:focus { outline:2px solid #24d8ff; outline-offset:2px; box-shadow:0 0 22px rgba(0,185,255,.18); }
-        .roma-shell button { transition:filter .15s ease,transform .15s ease,box-shadow .15s ease; }
-        .roma-shell button:hover { filter:brightness(1.14); box-shadow:0 0 18px rgba(0,183,255,.25); }
-        .roma-nav-button { box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 5px 16px rgba(0,0,0,.2); }
-        .roma-shell article { position:relative; transition:border-color .2s ease,transform .2s ease; }
-        .roma-shell article:hover { border-color:rgba(49,221,255,.65)!important; transform:translateY(-1px); }
-        @media(max-width:600px){ .roma-header { padding:29px 16px 24px; } .roma-panel { padding:19px; } }
+        @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&display=swap');
+        .roma-shell { --cyan:#3ce9ff; --ice:#b6f8ff; --deep:#030b15; position:relative; isolation:isolate; background: radial-gradient(ellipse at 85% 0%,rgba(0,156,255,.18),transparent 38%),radial-gradient(ellipse at 0% 75%,rgba(0,94,182,.16),transparent 42%),linear-gradient(160deg,#020710,#071526 55%,#02070f); font-family:'Rajdhani',Arial,sans-serif!important; font-size:18px; }
+        .roma-shell:before { content:''; position:fixed; inset:0; pointer-events:none; z-index:-1; opacity:.5; background-image:linear-gradient(rgba(41,167,225,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(41,167,225,.09) 1px,transparent 1px); background-size:42px 42px; mask-image:linear-gradient(to bottom,black,transparent 95%); }
+        .roma-shell:after { content:''; position:fixed; inset:0; z-index:-1; pointer-events:none; background:repeating-linear-gradient(110deg,transparent 0 150px,rgba(0,188,255,.025) 151px 152px); }
+        .roma-header { position:relative; overflow:hidden; padding:35px 22px 22px; margin:0 -16px 32px; border-bottom:1px solid #3ce9ff; background:radial-gradient(circle at 78% 12%,rgba(0,200,255,.22),transparent 35%),linear-gradient(115deg,#020912,#092947 50%,#020b17); box-shadow:0 12px 60px rgba(0,168,255,.23),inset 0 -1px 22px rgba(0,220,255,.2); }
+        .roma-header:before { content:''; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(135deg,transparent 0 95px,rgba(47,183,255,.07) 96px 98px); }
+        .roma-header:after { content:''; position:absolute; width:400px;height:400px;border:1px solid rgba(72,203,255,.22);border-radius:50%;right:-160px;top:-180px;box-shadow:0 0 0 38px rgba(14,139,255,.045),0 0 0 95px rgba(14,139,255,.025),inset 0 0 70px rgba(0,160,255,.13);pointer-events:none; }
+        .roma-header-inner { position:relative;z-index:1;max-width:1150px;margin:auto;display:flex;gap:18px;flex-wrap:wrap;align-items:center;justify-content:space-between; }
+        .roma-brand { font-family:'Barlow Condensed',Impact,sans-serif;font-size:clamp(58px,12vw,94px);line-height:.8;font-weight:900;font-style:italic;letter-spacing:2px;color:#f9fcff;text-shadow:0 3px 0 #6c849c,0 7px 0 #1c3c59,0 0 36px rgba(110,221,255,.5); }
+        .roma-brand-sub { font-family:'Rajdhani',Arial,sans-serif;font-size:clamp(16px,3.5vw,24px);font-weight:700;letter-spacing:8px;margin-top:17px;color:#d5eaff; }
+        .roma-headline { font-family:'Barlow Condensed',Impact,sans-serif;font-size:clamp(34px,7vw,57px);font-weight:900;letter-spacing:2px;color:#fff;text-shadow:0 0 25px rgba(0,190,255,.7); }
+        .roma-headline-sub { color:#8feaff;font-size:clamp(11px,2.3vw,15px);margin-top:4px;letter-spacing:1.6px;font-weight:700; }
+        .roma-rule { width:100%;height:3px;margin-top:23px;background:linear-gradient(90deg,transparent,#00d4ff 18%,#efffff 50%,#00d4ff 82%,transparent);box-shadow:0 0 15px #00bfff,0 0 36px rgba(0,195,255,.6); }
+        .roma-status { width:100%;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;font-weight:700;letter-spacing:2px;color:#80ddf7; }
+        .roma-status strong { color:#9dffdb;font-weight:700; }
+        .roma-panel { position:relative;overflow:hidden;background:linear-gradient(145deg,rgba(8,32,61,.96),rgba(2,11,24,.98));border:1px solid rgba(65,207,255,.52);border-radius:4px 22px 4px 22px;padding:28px;box-shadow:0 18px 60px rgba(0,0,0,.5),0 0 42px rgba(0,161,255,.12),inset 0 1px 0 rgba(194,244,255,.17);backdrop-filter:blur(14px); }
+        .roma-panel:before { content:'';position:absolute;height:3px;top:0;left:0;right:25%;background:linear-gradient(90deg,#16dfff,#baffff,transparent);box-shadow:0 0 23px #00bfff; }
+        .roma-panel:after { content:'';position:absolute;width:24px;height:24px;right:0;bottom:0;border-right:2px solid #35dfff;border-bottom:2px solid #35dfff;pointer-events:none; }
+        .roma-shell h2 { font-family:'Barlow Condensed',Impact,sans-serif;font-size:clamp(30px,5vw,40px);text-transform:uppercase;letter-spacing:1.4px;color:#f8fcff;text-shadow:0 0 18px rgba(0,184,255,.35); }
+        .roma-shell input { font-family:'Rajdhani',Arial,sans-serif!important;font-weight:600;box-shadow:inset 0 1px 5px rgba(0,0,0,.1); }
+        .roma-shell input:focus { outline:2px solid #24d8ff;outline-offset:2px;box-shadow:0 0 24px rgba(0,185,255,.2); }
+        .roma-shell button { font-family:'Rajdhani',Arial,sans-serif;font-size:17px;font-weight:700;letter-spacing:.6px;transition:filter .15s ease,transform .15s ease,box-shadow .15s ease; }
+        .roma-shell button:hover { filter:brightness(1.14);box-shadow:0 0 20px rgba(0,183,255,.3); }
+        .roma-nav-button { box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 5px 16px rgba(0,0,0,.3);text-transform:uppercase; }
+        .roma-shell article { position:relative;transition:border-color .2s ease,transform .2s ease;backdrop-filter:blur(8px); }
+        .roma-shell article:before { content:'';position:absolute;top:0;left:0;width:3px;height:100%;background:linear-gradient(#38edff,transparent);border-radius:4px; }
+        .roma-shell article:hover { border-color:rgba(49,221,255,.75)!important;transform:translateY(-1px); }
+        .roma-shell article strong { color:#b9f5ff;letter-spacing:.8px; }
+        .roma-kicker { display:flex;align-items:center;gap:10px;color:#68e9ff;font-size:13px;letter-spacing:3px;font-weight:800;text-transform:uppercase; }
+        .roma-kicker:before { content:'';display:block;width:25px;height:2px;background:#31dcff;box-shadow:0 0 12px #31dcff; }
+        .roma-dashboard { max-width:1050px;margin:0 auto; }
+        @media(max-width:600px){ .roma-header { padding:31px 18px 22px; }.roma-panel { padding:22px 18px; }.roma-status { font-size:10px;letter-spacing:1.3px; }.roma-brand-sub { letter-spacing:6px; } }
         @media(prefers-reduced-motion:reduce){ .roma-shell button,.roma-shell article { transition:none; } }
       `}</style>
       <header className="roma-header">
         <div className="roma-header-inner">
           <div aria-label="Roma Dublados"><div className="roma-brand">ROMA</div><div className="roma-brand-sub">DUBLADOS</div></div>
           <div><div className="roma-headline">ROMA WMS</div><div className="roma-headline-sub">CONTROLE INTELIGENTE · ALMOXARIFADO · ENDEREÇAMENTO</div></div>
-          <div className="roma-rule" /><div style={{width:"100%",display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap",fontSize:10,fontWeight:700,letterSpacing:2,color:"#7ddcff"}}><span>◈ ROMA DUBLADOS / WMS</span><span>● SISTEMA DE GESTÃO</span></div>
+          <div className="roma-rule" /><div className="roma-status"><span>◈ ROMA DUBLADOS / CENTRO DE OPERAÇÕES</span><span><strong>●</strong> PAINEL OPERACIONAL · WMS</span></div>
         </div>
       </header>
-      <div style={{ maxWidth: 1000, margin: "0 auto" }}>
+      <div className="roma-dashboard">
 
 
         {!authReady ? <p>Verificando acesso...</p> : !sessao ? (
           <section className="roma-panel" style={{ maxWidth: 420, margin: "35px auto" }}>
-            <div style={{fontSize:11,letterSpacing:2.5,color:"#48d8ff",fontWeight:800}}>◈ TERMINAL DE ACESSO</div><h2>Acesso ao sistema</h2>
+            <div className="roma-kicker">Terminal seguro / autenticação</div><h2>Acesso ao sistema</h2>
             <p>Entre com sua conta autorizada.</p>
             <form onSubmit={entrar} style={{ display: "grid", gap: 14 }}>
               <input style={fieldStyle} type="email" placeholder="E-mail" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required />
@@ -200,7 +210,7 @@ export default function Home() {
 
             {aba === "materiais" ? (
               <section>
-                <h2>Cadastro de materiais</h2>
+                <div className="roma-kicker">Módulo 01 / inventário</div><h2>Cadastro de materiais</h2>
                 <p>Total carregado: {materiais.length}</p>
                 <input style={fieldStyle} aria-label="Pesquisar materiais" placeholder="Pesquisar código ou material" value={busca} onChange={e => setBusca(e.target.value)} />
                 <p style={{ color: "#cbd5e1" }}>Resultados: {materiaisFiltrados.length}</p>
@@ -220,7 +230,7 @@ export default function Home() {
               </section>
             ) : (
               <section>
-                <h2>Mapa de endereçamento</h2>
+                <div className="roma-kicker">Módulo 02 / localização</div><h2>Mapa de endereçamento</h2>
                 <p>Endereços cadastrados: <strong>{enderecos.length}</strong> · Confirmados: <strong>{enderecos.filter(e => e.confirmado === true).length}</strong> · Vínculos confirmados: <strong>{vinculos.filter(v => v.situacao === "confirmado").length}</strong></p>
                 <p style={{ color: "#cbd5e1", lineHeight: 1.5 }}>Mapeamento aprovado administrativamente. A conferência das quantidades em estoque é realizada separadamente.</p>
                 <input style={fieldStyle} aria-label="Pesquisar endereços" placeholder="Pesquisar endereço, área ou material" value={buscaEndereco} onChange={e => setBuscaEndereco(e.target.value)} />
