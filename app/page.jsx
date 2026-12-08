@@ -81,6 +81,7 @@ export default function Home() {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
   const [avisos, setAvisos] = useState([]);
+  const [diagnostico, setDiagnostico] = useState(null);
 
   useEffect(() => {
     if (!supabase) {
@@ -115,6 +116,7 @@ export default function Home() {
       setEnderecos([]);
       setVinculos([]);
       setSaldos([]);
+      setDiagnostico(null);
       return;
     }
 
@@ -169,6 +171,30 @@ export default function Home() {
       });
 
       setAvisos(alertas);
+      const saldoResultado = resultados[3];
+      const enderecoResultado = resultados[1];
+      const saldoCarregado = saldoResultado.status === "fulfilled"
+        ? saldoResultado.value : [];
+      const enderecoCarregado = enderecoResultado.status === "fulfilled"
+        ? enderecoResultado.value : [];
+      const gaiola = enderecoCarregado.find(
+        e => e.codigo === "A01-R01-INF-D-G02"
+      );
+      const linhasGaiola = gaiola
+        ? saldoCarregado.filter(s => s.endereco_id === gaiola.id)
+        : [];
+      setDiagnostico({
+        usuario: sessao.user.id,
+        saldosLidos: saldoCarregado.length,
+        enderecosLidos: enderecoCarregado.length,
+        gaiolaEncontrada: Boolean(gaiola),
+        linhasGaiola: linhasGaiola.length,
+        saldoGaiola: linhasGaiola.reduce(
+          (total, linha) => total + Number(linha.quantidade ?? 0), 0
+        ),
+        erroSaldos: saldoResultado.status === "rejected"
+          ? saldoResultado.reason.message : null,
+      });
       setCarregando(false);
     }
 
@@ -696,6 +722,27 @@ export default function Home() {
                 <p>
                   Resultados: {enderecosFiltrados.length}
                 </p>
+
+                {diagnostico && (
+                  <div className="roma-cartao" style={{ borderColor: "#48d5ef" }}>
+                    <strong>DIAGNÓSTICO DE LEITURA DO ESTOQUE</strong>
+                    <p>Registros de saldos recebidos pelo site: {diagnostico.saldosLidos}</p>
+                    <p>Endereços recebidos: {diagnostico.enderecosLidos}</p>
+                    <p>Gaiola 02 encontrada: {diagnostico.gaiolaEncontrada ? "Sim" : "Não"}</p>
+                    <p>Registros de saldo na gaiola 02: {diagnostico.linhasGaiola}</p>
+                    <p>Quantidade na gaiola 02: {formatar(diagnostico.saldoGaiola)}</p>
+                    {diagnostico.erroSaldos && (
+                      <p role="alert" style={{ color: "#fca5a5" }}>
+                        Erro na leitura de saldos: {diagnostico.erroSaldos}
+                      </p>
+                    )}
+                    {diagnostico.saldosLidos === 0 && !diagnostico.erroSaldos && (
+                      <p style={{ color: "#fcd34d" }}>
+                        A consulta não retornou saldos para esta sessão. Verificar permissões e usuário autenticado.
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {enderecosFiltrados.map(e => {
                   const links =
