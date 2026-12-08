@@ -303,15 +303,21 @@ export default function Home() {
     const associados =
       vinculosPorEndereco.get(e.codigo) ?? [];
 
-    const nomes = associados
-      .map(v =>
-        `${v.codigo_material} ${
-          materiaisPorCodigo.get(v.codigo_material)?.descricao ?? ""
-        }`
-      )
+    const nomesVinculados = associados
+      .map(v => {
+        const material = materiaisPorCodigo.get(v.codigo_material);
+        return `${v.codigo_material} ${material?.descricao ?? ""} ${material?.variante ?? ""}`;
+      })
       .join(" ");
 
-    return `${e.codigo} ${e.area} ${e.descricao} ${nomes}`
+    const nomesComSaldo = [...(saldosPorEndereco.get(e.id)?.keys() ?? [])]
+      .map(id => {
+        const material = materiaisPorId.get(id);
+        return `${material?.codigo ?? ""} ${material?.descricao ?? ""} ${material?.variante ?? ""}`;
+      })
+      .join(" ");
+
+    return `${e.codigo} ${e.area} ${e.descricao} ${nomesVinculados} ${nomesComSaldo}`
       .toLocaleLowerCase("pt-BR")
       .includes(
         buscaEndereco.trim().toLocaleLowerCase("pt-BR")
@@ -770,6 +776,9 @@ export default function Home() {
                     quantidade: saldoLocal.get(id) ?? 0,
                   }));
 
+                  const materiaisComSaldo = itens.filter(item => item.quantidade > 0).length;
+                  const materiaisVinculados = ids.size;
+
                   return (
                     <article
                       key={e.codigo}
@@ -835,8 +844,12 @@ export default function Home() {
 
                       <div style={{ marginTop: 16 }}>
                         <strong>
-                          Materiais vinculados: {links.length}
+                          Materiais vinculados: {materiaisVinculados}
                         </strong>
+
+                        <p style={{ fontSize: 14, marginTop: 8 }}>
+                          Com saldo neste endereço: {materiaisComSaldo} · Vínculos cadastrados: {links.length}
+                        </p>
 
                         {links.map((v, indice) => (
                           <p
