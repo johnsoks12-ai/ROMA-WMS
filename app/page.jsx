@@ -158,12 +158,37 @@ export default function Home() {
     return correspondeBusca && (!familiaSelecionada || familia === familiaSelecionada);
   }), [materiais, busca, familiaSelecionada, classificacaoPorCodigo, grupoPorId]);
 
+  const normalizarBusca = (valor) => String(valor ?? "").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
+  const termoEndereco = normalizarBusca(buscaEndereco);
+  const materiaisEncontrados = useMemo(() => termoEndereco ? materiais.filter(m => {
+    const c = classificacaoPorCodigo.get(m.codigo);
+    const familia = c ? (grupoPorId.get(String(c.grupo_id)) ?? "") : "";
+    return normalizarBusca(`${m.codigo} ${m.descricao} ${m.variante ?? ""} ${familia}`).includes(termoEndereco);
+  }) : [], [materiais, termoEndereco, classificacaoPorCodigo, grupoPorId]);
+  const enderecosPorId = useMemo(() => new Map(enderecos.map(e => [e.id, e])), [enderecos]);
+  const locaisPorMaterial = useMemo(() => {
+    const mapa = new Map();
+    for (const s of saldos) {
+      const e = enderecosPorId.get(s.endereco_id);
+      if (!e) continue;
+      const itens = mapa.get(s.material_id) ?? [];
+      itens.push({ endereco: e, quantidade: Number(s.quantidade ?? 0) });
+      mapa.set(s.material_id, itens);
+    }
+    return mapa;
+  }, [saldos, enderecosPorId]);
   const enderecosFiltrados = useMemo(() => enderecos.filter(e => {
+    if (!termoEndereco) return true;
     const associados = vinculosByEndereco.get(e.codigo) ?? [];
     const textos = associados.map(v => `${v.codigo_material} ${materialByCode.get(v.codigo_material)?.descricao ?? ""}`).join(" ");
-    return `${e.codigo ?? ""} ${e.area ?? ""} ${e.descricao ?? ""} ${textos}`
-      .toLocaleLowerCase("pt-BR").includes(buscaEndereco.trim().toLocaleLowerCase("pt-BR"));
-  }), [enderecos, buscaEndereco, vinculosByEndereco, materialByCode]);
+    const saldoLocal = saldosByEndereco.get(e.id) ?? new Map();
+    const materiaisComSaldo = [...saldoLocal.keys()].map(id => {
+      const m = materialById.get(id);
+      return m ? `${m.codigo} ${m.descricao} ${m.variante ?? ""}` : "";
+    }).join(" ");
+    return normalizarBusca(`${e.codigo ?? ""} ${e.area ?? ""} ${e.descricao ?? ""} ${textos} ${materiaisComSaldo}`).includes(termoEndereco);
+  }), [enderecos, termoEndereco, vinculosByEndereco, materialByCode, saldosByEndereco, materialById]);
 
   return (
     <main className="roma-shell" style={{ minHeight: "100vh", color: "white", padding: "0 16px 40px", fontFamily: "Arial, sans-serif" }}>
@@ -335,7 +360,23 @@ export default function Home() {
                 <p style={{ color: "#cbd5e1", lineHeight: 1.5 }}>Mapeamento aprovado administrativamente. As quantidades abaixo são os saldos registrados em cada endereço físico no Supabase.</p>
                 <button type="button" onClick={() => setRecarregar(n => n + 1)} disabled={carregando} style={{ padding: "10px 16px", marginBottom: 14, background: "#0868a8", border: "1px solid #3ce9ff", color: "white", cursor: "pointer" }}>Atualizar estoque</button>
                 <input style={fieldStyle} aria-label="Pesquisar endereços" placeholder="Pesquisar endereço, área ou material" value={buscaEndereco} onChange={e => setBuscaEndereco(e.target.value)} />
-                <p style={{ color: "#cbd5e1" }}>Resultados: {enderecosFiltrados.length}</p>
+                {termoEndereco && <section style={{ margin: "15px 0", padding: 14, border: "1px solid #3ce9ff", background: "#06233b" }}>
+                  <strong style={{ color: "#8ef5ff" }}>Matérias-primas encontradas: {materiaisEncontrados.length}</strong>
+                  {materiaisEncontrados.map(m => {
+                    const locais = locaisPorMaterial.get(m.id) ?? [];
+                    const fisicos = locais.filter(l => !String(l.endereco.codigo).startsWith("VIRTUAL-"));
+                    const virtuais = locais.filter(l => String(l.endereco.codigo).startsWith("VIRTUAL-"));
+                    const vinculados = (linksByMaterial.get(m.codigo) ?? []).filter(v => v.situacao === "confirmado");
+                    return <div key={m.id} style={{ padding: "12px 0", borderBottom: "1px solid #28506b" }}>
+                      <strong>{m.codigo} — {m.descricao}</strong>
+                      {fisicos.map(l => <p key={l.endereco.id} style={{ margin: "5px 0", color: "#86efac" }}>Endereço físico: {l.endereco.codigo} · Saldo: {formatQuantidade(l.quantidade)}</p>)}
+                      {vinculados.filter(v => !fisicos.some(l => l.endereco.codigo === v.codigo_endereco)).map((v,i) => <p key={`${v.codigo_endereco}-${i}`} style={{ margin: "5px 0", color: "#fcd34d" }}>Vínculo confirmado: {v.codigo_endereco} · Sem saldo físico registrado</p>)}
+                      {virtuais.map(l => <p key={l.endereco.id} style={{ margin: "5px 0", color: "#fcd34d" }}>Estoque virtual (localização pendente): {formatQuantidade(l.quantidade)}</p>)}
+                      {locais.length === 0 && vinculados.length === 0 && <p style={{ color: "#cbd5e1", margin: "5px 0" }}>Sem localização ou saldo registrado.</p>}
+                    </div>;
+                  })}
+                </section>}
+                <p style={{ color: "#cbd5e1" }}>Endereços encontrados: {enderecosFiltrados.length}</p>
                 {enderecosFiltrados.map(e => {
                   const links = vinculosByEndereco.get(e.codigo) ?? [];
                   const saldoLocal = saldosByEndereco.get(e.id) ?? new Map();
