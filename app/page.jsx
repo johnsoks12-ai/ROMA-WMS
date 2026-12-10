@@ -549,6 +549,77 @@ export default function Home() {
 @media(max-width:520px){.emerald-kpis{grid-template-columns:1fr 1fr!important;gap:9px!important}.emerald-kpi{padding:12px!important;min-height:104px!important;gap:8px!important}.emerald-kpi-icon{width:32px!important;height:32px!important;flex-basis:32px!important;font-size:17px!important}.emerald-kpi strong{font-size:24px!important}.emerald-material-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.emerald-hero h2{font-size:36px!important}.emerald-toolbar-actions{flex-wrap:wrap!important}}
 @media(prefers-reduced-motion:reduce){.emerald-workspace *{transition:none!important;animation:none!important}}
 
+
+/* ================================================================
+ ROMA WMS — EMERALD SIGNATURE 4.0 · PREMIUM DESIGN RECONSTRUCTION
+ Pure presentation layer: does not alter login, queries or inventory logic.
+================================================================ */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+.emerald-workspace{--sig-mint:#71ffd3;--sig-gold:#d6c49b;--sig-ink:#030e14;background:#041118!important;font-family:'DM Sans',sans-serif!important}
+.emerald-sidebar{background:linear-gradient(155deg,#102b32 0%,#071a21 35%,#030d14 100%)!important;border-right:1px solid rgba(153,236,214,.18)!important;box-shadow:inset -1px 0 #ffffff09,16px 0 70px #0004!important}
+.emerald-sidebar-brand{position:relative;gap:14px!important;margin-bottom:32px!important;padding-bottom:33px!important}
+.emerald-sidebar-brand:after{content:'';position:absolute;bottom:0;left:10px;right:8px;height:1px;background:linear-gradient(90deg,#d6c49b90,#66f7c433,transparent)}
+.emerald-symbol{height:54px!important;width:54px!important;flex-shrink:0;border-radius:16px!important;background:linear-gradient(145deg,#102c30,#0b5e53 65%,#09362f)!important;color:#d8ffed!important;border:1px solid #8fffe16b!important;box-shadow:inset 0 1px #ffffff70,0 0 35px #45e9b42a,0 12px 25px #0009!important;transform:rotate(-3deg)}
+.emerald-symbol svg{width:38px;height:38px;filter:drop-shadow(0 2px 7px #6cffc477)}
+.emerald-sidebar-brand strong{font-size:27px!important;letter-spacing:4.3px!important;line-height:1.1!important;text-shadow:0 2px 20px #ffffff20}
+.emerald-sidebar-brand small{font-size:9px!important;letter-spacing:2.1px!important;color:#9abcb5!important}.emerald-sidebar-brand small i{font-style:normal;color:#d6c49b}
+.emerald-sidebar-label{font-size:9px!important;letter-spacing:2.5px!important;color:#a6c5b8!important;display:flex;align-items:center;gap:9px}.signature-label-line{height:1px;width:17px;background:#d6c49b}
+.emerald-menu-item{position:relative;min-height:56px!important;border-radius:12px!important;font-weight:700!important;color:#b1c9c5!important;transition:all .28s ease!important}
+.emerald-menu-item.is-active{background:linear-gradient(105deg,#0a5048 0%,#0f997b 65%,#1fd7a0 100%)!important;box-shadow:inset 0 1px #c3ffe680,0 9px 28px #0cda9a2a,0 0 0 1px #b1ffe34a!important;border-color:#89ffdc9c!important}
+.emerald-menu-item.is-active:before{content:'';position:absolute;left:0;top:17%;bottom:17%;width:3px;border-radius:5px;background:#d6c49b;box-shadow:0 0 14px #d6c49b}
+.emerald-content{background:radial-gradient(ellipse at 75% -10%,#0c3b35 0%,transparent 40%),radial-gradient(ellipse at 15% 70%,#09262b 0%,transparent 42%),#041117!important;padding-top:35px!important}
+.emerald-content:before{opacity:.13!important;background-size:42px 42px!important}
+.emerald-content:after{opacity:.55!important}
+.emerald-toolbar{padding-bottom:25px!important;margin-bottom:26px!important}
+.emerald-eyebrow{color:#c2d2b7!important;font-size:10px!important;letter-spacing:3px!important}
+.emerald-toolbar h1{font-size:clamp(30px,3vw,43px)!important;letter-spacing:-1.6px!important;color:#f4fff9!important}
+.emerald-toolbar-actions button,.emerald-user{backdrop-filter:blur(16px);border-radius:12px!important}
+.signature-overview{gap:19px!important}
+.signature-hero{position:relative!important;isolation:isolate;display:grid!important;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr)!important;min-height:420px!important;border-radius:24px!important;background:linear-gradient(112deg,#0a262c 0%,#082c2a 39%,#04161b 67%,#0b2229 100%)!important;border:1px solid #81f7c35c!important;box-shadow:0 28px 70px #0009,inset 0 1px #ffffff4b,0 0 55px #18d59c12!important;overflow:hidden!important}
+.signature-hero:before{content:'';position:absolute;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse at 65% 46%,#2ae3a925,transparent 45%),linear-gradient(135deg,#ffffff08,transparent 35%);opacity:1!important}
+.signature-hero:after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#d6c49b,#69ffd2,#d6c49b,transparent);box-shadow:0 0 20px #73f9c4}
+.signature-hero-glint{position:absolute;z-index:2;pointer-events:none;top:-100px;left:34%;width:120px;height:650px;transform:rotate(34deg);background:linear-gradient(90deg,transparent,#ffffff08,transparent);animation:signatureSweep 10s ease-in-out infinite}
+.signature-hero-copy{position:relative!important;z-index:3!important;max-width:none!important;padding:46px 20px 42px 48px!important;display:flex;flex-direction:column;align-items:flex-start}
+.signature-hero .emerald-hero-kicker{display:inline-flex;align-items:center;gap:10px;padding:9px 13px!important;border:1px solid #8cf5cf40!important;background:#baffde0a!important;color:#a4f8d4!important;font-size:9px!important;letter-spacing:1.7px!important}
+.signature-pulse{width:7px;height:7px;border-radius:50%;background:#73ffd0;box-shadow:0 0 0 4px #73ffd019,0 0 15px #73ffd0;animation:signaturePulse 3s infinite}
+.signature-kicker-divider{color:#d6c49b;font-size:14px}
+.signature-edition{margin-top:29px;color:#c8d7d2;font-size:11px;letter-spacing:3px;font-weight:700}.signature-edition span{color:#d6c49b}.signature-edition sup{font-size:9px;color:#d6c49b}
+.signature-hero h2{margin:15px 0 19px!important;font-size:clamp(39px,4vw,65px)!important;line-height:1.09!important;letter-spacing:-2.9px!important;font-weight:800!important;color:#f9fffc!important;text-shadow:0 5px 28px #0008!important}
+.signature-hero h2 em{font-style:normal;background:linear-gradient(110deg,#eafff7,#7cffe0 45%,#20cfa1 85%);background-clip:text;-webkit-background-clip:text;color:transparent!important;filter:none!important}
+.signature-hero p{color:#b4d0c9!important;line-height:1.7!important;font-size:13px!important;max-width:430px!important}
+.signature-hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:27px}
+.signature-hero-actions button{margin:0!important;padding:15px 20px!important;border-radius:10px!important;font-weight:800!important;font-size:12px!important;letter-spacing:.3px!important;transition:transform .2s,box-shadow .2s!important}
+.signature-hero-actions button:first-child{background:linear-gradient(130deg,#a0ffe1,#25d9a8 60%,#10a889)!important;color:#05372f!important;box-shadow:0 10px 26px #00d59b35,inset 0 1px #fff9!important}
+.signature-hero-actions .signature-outline-action{background:#0c2829ad!important;color:#d6f7e9!important;border:1px solid #b3ffe04c!important;box-shadow:inset 0 1px #ffffff13!important}
+.signature-hero-actions button:hover{transform:translateY(-3px)!important}
+.signature-hero-foot{margin-top:auto;padding-top:35px;display:flex;gap:20px;flex-wrap:wrap;color:#8aaca3;font-size:9px;letter-spacing:1.6px;font-weight:700}.signature-hero-foot span:first-child{color:#c1e8d5}.signature-hero-foot i{display:inline-block;width:6px;height:6px;background:#55e6ad;border-radius:50%;margin-right:7px;box-shadow:0 0 12px #55e6ad}
+.signature-hero-visual{position:relative;min-height:420px;overflow:hidden;perspective:950px}
+.signature-hero-visual:before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 65% 50%,#1fe5a72a,transparent 50%),linear-gradient(110deg,transparent,#05181cb8);pointer-events:none}
+.signature-halo{position:absolute;width:400px;height:400px;right:0;top:0;border:1px solid #9affd71e;border-radius:50%;box-shadow:0 0 0 45px #8bffe006,0 0 0 100px #8bffe006;filter:blur(.3px)}
+.signature-material-panel{position:absolute;width:32%;height:91%;top:4%;overflow:hidden;transform:skewX(-12deg);border:1px solid #a4ffe18a;border-radius:5px;box-shadow:0 24px 50px #000b,0 0 26px #1bffad25,inset 0 0 40px #000a;transition:transform .45s,filter .45s}
+.signature-material-one{left:5%;z-index:3}.signature-material-two{left:34%;z-index:2;top:8%;height:85%}.signature-material-three{left:63%;z-index:1;top:12%;height:77%}
+.signature-material-texture{position:absolute;inset:-30px;transform:skewX(12deg) scale(1.2);filter:contrast(1.15) saturate(.7);box-shadow:inset 0 0 70px #000a}
+.signature-material-panel:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#031015f2,transparent 48%,#ffffff0d);pointer-events:none}
+.signature-material-panel span{position:absolute;z-index:3;bottom:26px;left:17px;transform:skewX(12deg);font-size:10px;letter-spacing:1.5px;color:#d6c49b;font-weight:800;text-shadow:0 2px 10px #000}.signature-material-panel b{display:block;margin-top:5px;color:#e6fff5;font-size:10px;letter-spacing:1px}
+.signature-visual-label{position:absolute;right:15px;top:20px;z-index:5;writing-mode:vertical-rl;letter-spacing:2px;font-size:9px;color:#d6c49b;opacity:.8}.signature-visual-label b{color:#6dffd3}
+.emerald-kpis{gap:14px!important}.emerald-kpi{position:relative;min-height:120px!important;padding:22px 19px!important;background:linear-gradient(135deg,#18383b,#0a242a 65%,#071c23)!important;border:1px solid #a7ffe13b!important;border-radius:16px!important;box-shadow:0 16px 30px #0006,inset 0 1px #ffffff32!important;overflow:hidden}
+.emerald-kpi:before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,#ffffff0a,transparent 36%)}
+.emerald-kpi-icon{color:#c9ffe9!important;background:linear-gradient(140deg,#1b5b4c,#0c3634)!important;border:1px solid #83fbd65c!important;box-shadow:inset 0 1px #ffffff55,0 0 26px #5fffc11b!important}
+.emerald-kpi strong{font-size:clamp(28px,2.7vw,39px)!important;letter-spacing:-1.5px!important}
+.emerald-widget{background:linear-gradient(145deg,#123038,#071c24 90%)!important;border:1px solid #93eec936!important;border-radius:18px!important;box-shadow:0 20px 45px #0006,inset 0 1px #ffffff1b!important}
+.emerald-widget-head small{color:#c9b991!important}.emerald-widget-head h3{color:#f4fff9!important}
+.signature-material-grid{gap:12px!important}.signature-material-card{min-height:156px!important;border:1px solid #a2ffe064!important;border-radius:13px!important;box-shadow:0 12px 26px #0009,inset 0 0 55px #0007!important;position:relative;isolation:isolate}
+.signature-material-card:before{content:'';position:absolute;inset:0;background:linear-gradient(160deg,#ffffff23,transparent 35%,#00151cb0);pointer-events:none}
+.signature-material-card span{position:relative;z-index:2;letter-spacing:.2px!important}
+.emerald-content .roma-panel{border:1px solid #91fbd43d!important;box-shadow:0 22px 55px #0008,inset 0 1px #ffffff25!important}
+.emerald-content .roma-panel button{transition:filter .2s,transform .2s}.emerald-content .roma-panel button:hover{filter:brightness(1.16)}
+.emerald-content .roma-panel input:focus,.emerald-content .roma-panel select:focus{outline:2px solid #72f9c0;outline-offset:1px}
+@keyframes signatureSweep{0%,45%,100%{left:-28%;opacity:0}60%{left:110%;opacity:1}}
+@keyframes signaturePulse{0%,100%{box-shadow:0 0 0 4px #73ffd019,0 0 12px #73ffd0}50%{box-shadow:0 0 0 8px #73ffd008,0 0 24px #73ffd0}}
+@media(max-width:1100px){.signature-hero{grid-template-columns:minmax(0,1fr) minmax(0,.65fr)!important}.signature-hero-copy{padding:35px 10px 35px 30px!important}.signature-hero h2{font-size:clamp(34px,4.3vw,54px)!important}}
+@media(max-width:760px){.signature-hero{grid-template-columns:1fr!important;min-height:0!important}.signature-hero-copy{padding:30px 25px 20px!important}.signature-hero-visual{height:220px;min-height:220px}.signature-hero h2{font-size:clamp(35px,8vw,48px)!important}.signature-material-panel{height:88%}.signature-hero-foot{padding-top:25px}.signature-material-card{min-height:125px!important}}
+@media(prefers-reduced-motion:reduce){.signature-hero-glint,.signature-pulse{animation:none!important}}
+
       `}</style>
       <div className="hud-topline"><span>◉ ROMA // INDUSTRIAL INTELLIGENCE</span><span>WMS · SIGNATURE 3.0</span></div>
       <header className="roma-header">
@@ -578,8 +649,8 @@ export default function Home() {
         ) : (
           <section className="emerald-workspace">
             <aside className="emerald-sidebar">
-              <div className="emerald-sidebar-brand"><span className="emerald-symbol">R</span><div><strong>ROMA</strong><small>DUBLADOS · WMS</small></div></div>
-              <div className="emerald-sidebar-label">CENTRAL OPERACIONAL</div>
+              <div className="emerald-sidebar-brand"><span className="emerald-symbol" aria-hidden="true"><svg viewBox="0 0 54 54" fill="none"><path d="M10 43V11h20c13 0 18 7 18 15 0 7-5 12-13 14l12 13H34L20 36h-1v7H10Zm9-17h12c4 0 6-2 6-5s-2-5-6-5H19v10Z" fill="currentColor"/></svg></span><div><strong>ROMA</strong><small>DUBLADOS <i>·</i> WMS</small></div></div>
+              <div className="emerald-sidebar-label"><span className="signature-label-line"/> CENTRAL OPERACIONAL</div>
               <nav className="emerald-menu" aria-label="Seções do almoxarifado">
                 {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"]].map(([id,icon,label]) => (
                   <button type="button" key={id} className={`emerald-menu-item ${aba === id ? "is-active" : ""}`} onClick={() => setAba(id)} aria-current={aba === id ? "page" : undefined}><span aria-hidden="true">{icon}</span>{label}</button>
@@ -589,11 +660,22 @@ export default function Home() {
             </aside>
             <div className="emerald-content">
               <div className="emerald-toolbar"><div><div className="emerald-eyebrow">ROMA DUBLADOS / INTELIGÊNCIA DE ESTOQUE</div><h1>{aba === "painel" ? "Painel operacional" : ({estoque:"Estoque de matérias-primas",materiais:"Catálogo de materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado"})[aba]}</h1><p>Gestão de almoxarifado · dados integrados ao Supabase</p></div><div className="emerald-toolbar-actions"><button type="button" onClick={() => setRecarregar(n => n + 1)} disabled={carregando} className="emerald-refresh">{carregando ? "Atualizando…" : "↻ Atualizar dados"}</button><div className="emerald-user"><span className="emerald-avatar">●</span><div><strong>Operador conectado</strong><small>{sessao.user.email}</small></div></div><button type="button" onClick={sair} className="emerald-logout">Sair</button></div></div>
-              {aba === "painel" && <div className="emerald-overview">
-                <div className="emerald-hero"><div className="emerald-hero-copy"><span className="emerald-hero-kicker">◉ CONTROLE INDUSTRIAL EM TEMPO REAL</span><h2>Precisão em cada <em>material.</em></h2><p>Uma visão inteligente do estoque, dos endereços e das matérias-primas da Roma Dublados.</p><button type="button" onClick={() => setAba("estoque")}>Explorar estoque <span>↗</span></button></div><div className="emerald-hero-art" aria-hidden="true"><span className="emerald-fabric fabric-a"/><span className="emerald-fabric fabric-b"/><span className="emerald-fabric fabric-c"/></div></div>
+              {aba === "painel" && <div className="emerald-overview signature-overview">
+                <div className="emerald-hero signature-hero">
+  <div className="signature-hero-glint" aria-hidden="true" />
+  <div className="emerald-hero-copy signature-hero-copy">
+    <span className="emerald-hero-kicker"><span className="signature-pulse"/> ROMA DUBLADOS <span className="signature-kicker-divider">/</span> CENTRAL DE INTELIGÊNCIA</span>
+    <div className="signature-edition">WMS <span>·</span> EMERALD SIGNATURE <sup>6.7</sup></div>
+    <h2>Excelência em<br/><em>cada detalhe.</em></h2>
+    <p>Inteligência para quem transforma matéria-prima em excelência. Controle preciso, visão completa e confiança em cada operação.</p>
+    <div className="signature-hero-actions"><button type="button" onClick={() => setAba("estoque")}>Explorar estoque <span>↗</span></button><button type="button" className="signature-outline-action" onClick={() => setAba("planta")}>Ver planta <span>⌖</span></button></div>
+    <div className="signature-hero-foot"><span><i/> SISTEMA INTEGRADO</span><span>SUPABASE · DADOS ATUAIS</span></div>
+  </div>
+  <div className="signature-hero-visual" aria-hidden="true"><div className="signature-halo"/><div className="signature-material-panel signature-material-one"><div className="signature-material-texture fabric-a"/><span>01 <b>REVESTIMENTOS</b></span></div><div className="signature-material-panel signature-material-two"><div className="signature-material-texture fabric-b"/><span>02 <b>SINTÉTICOS</b></span></div><div className="signature-material-panel signature-material-three"><div className="signature-material-texture fabric-c"/><span>03 <b>MALHARIAS</b></span></div><div className="signature-visual-label">MATERIALIDADE <b>×</b> TECNOLOGIA</div></div>
+</div>
                 <div className="emerald-kpis">{[["▤","MATERIAIS",materiais.length,"Itens cadastrados"],["⌖","ENDEREÇOS",enderecos.length,"Posições mapeadas"],["◈","POSIÇÕES DE SALDO",saldos.length,"Registros no banco"],["⚙","PARÂMETROS",parametros.length,"Mínimos cadastrados"]].map(([ic,label,value,detail])=><div className="emerald-kpi" key={label}><div className="emerald-kpi-icon">{ic}</div><div><small>{label}</small><strong>{value.toLocaleString("pt-BR")}</strong><span>{detail}</span></div></div>)}</div>
                 <div className="emerald-overview-grid"><section className="emerald-widget"><div className="emerald-widget-head"><div><small>CONTROLE DE ESTOQUE</small><h3>Situação dos materiais</h3></div><button onClick={()=>setAba("estoque")}>Ver estoque ↗</button></div><div className="emerald-status-grid">{[["Normais",resumoGerencial.normal,"normal"],["Abaixo do mínimo",resumoGerencial.abaixo_minimo,"alert"],["Zerados",resumoGerencial.zerado,"critical"],["Sem mínimo",resumoGerencial.sem_minimo,"muted"]].map(([label,value,cls])=><div className={`emerald-status ${cls}`} key={label}><strong>{value}</strong><span>{label}</span><div className="emerald-meter"><i style={{width:`${resumoGerencial.total ? 100*value/resumoGerencial.total : 0}%`}}/></div></div>)}</div></section><section className="emerald-widget emerald-quick"><div className="emerald-widget-head"><div><small>ACESSO RÁPIDO</small><h3>Operações essenciais</h3></div></div>{[["↗","Consultar materiais","materiais"],["⇄","Registrar movimentação","movimentacoes"],["⌖","Consultar endereços","enderecos"],["▦","Abrir planta do almoxarifado","planta"]].map(([ic,label,id])=><button key={id} onClick={()=>setAba(id)}><span>{ic}</span>{label}<b>→</b></button>)}</section></div>
-                <section className="emerald-widget emerald-materials"><div className="emerald-widget-head"><div><small>IDENTIDADE INDUSTRIAL</small><h3>Materiais e soluções Roma</h3></div><span>Revestimentos · insumos · produção</span></div><div className="emerald-material-grid">{[["Dublados","fabric-a"],["Sintéticos","fabric-b"],["Malharias","fabric-c"],["Espumas","fabric-d"],["Bordados","fabric-e"],["Tecidos","fabric-f"]].map(([label,cls])=><div key={label} className={`emerald-material-card ${cls}`}><span>{label}</span></div>)}</div><p className="emerald-caption">Texturas conceituais ilustrativas. Consulte o cadastro para os materiais efetivamente disponíveis.</p></section>
+                <section className="emerald-widget emerald-materials"><div className="emerald-widget-head"><div><small>IDENTIDADE INDUSTRIAL</small><h3>Materiais e soluções Roma</h3></div><span>Revestimentos · insumos · produção</span></div><div className="emerald-material-grid signature-material-grid">{[["Dublados","fabric-a"],["Sintéticos","fabric-b"],["Malharias","fabric-c"],["Espumas","fabric-d"],["Bordados","fabric-e"],["Tecidos","fabric-f"]].map(([label,cls])=><div key={label} className={`emerald-material-card signature-material-card ${cls}`}><span>{label}</span></div>)}</div><p className="emerald-caption">Texturas conceituais ilustrativas. Consulte o cadastro para os materiais efetivamente disponíveis.</p></section>
               </div>}
 
             {aba === "estoque" ? (
