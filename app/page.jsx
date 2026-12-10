@@ -43,6 +43,12 @@ export default function Home() {
   const [classificacoes, setClassificacoes] = useState([]);
   const [grupos, setGrupos] = useState([]);
   const [unidades, setUnidades] = useState([]);
+  const [parametros, setParametros] = useState([]);
+  const [editandoParametro, setEditandoParametro] = useState(null);
+  const [minimoEdit, setMinimoEdit] = useState("");
+  const [observacaoEdit, setObservacaoEdit] = useState("");
+  const [salvandoParametro, setSalvandoParametro] = useState(false);
+  const [mensagemParametro, setMensagemParametro] = useState("");
   const [familiaSelecionada, setFamiliaSelecionada] = useState("");
   const [recarregar, setRecarregar] = useState(0);
   const [busca, setBusca] = useState("");
@@ -89,7 +95,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!sessao?.user?.id || !supabase) {
-      setMateriais([]); setEnderecos([]); setVinculos([]); setSaldos([]); setClassificacoes([]); setGrupos([]); setUnidades([]); return;
+      setMateriais([]); setEnderecos([]); setVinculos([]); setSaldos([]); setClassificacoes([]); setGrupos([]); setUnidades([]); setParametros([]); return;
     }
     let mounted = true;
     async function load() {
@@ -102,10 +108,11 @@ export default function Home() {
         fetchAll("roma_classificacao_materiais", "codigo_material,grupo_id,situacao", "codigo_material"),
         fetchAll("roma_grupos_materiais", "id,nome", "id"),
         fetchAll("roma5_config_material", "material_id,unidade", "material_id"),
+        fetchAll("roma66_parametros_estoque", "codigo_material,estoque_minimo,observacao", "codigo_material"),
       ]);
       if (!mounted) return;
       const warnings = [];
-      const setters = [setMateriais, setEnderecos, setVinculos, setSaldos, setClassificacoes, setGrupos, setUnidades];
+      const setters = [setMateriais, setEnderecos, setVinculos, setSaldos, setClassificacoes, setGrupos, setUnidades, setParametros];
       results.forEach((result, index) => {
         if (result.status === "fulfilled") setters[index](result.value);
         else { setters[index]([]); warnings.push(result.reason.message); }
@@ -240,6 +247,51 @@ export default function Home() {
     return mapa;
   }, [saldos]);
   const materialById = useMemo(() => new Map(materiais.map(m => [m.id, m])), [materiais]);
+  const parametrosPorCodigo = useMemo(() => new Map(parametros.map(p => [p.codigo_material, p])), [parametros]);
+  const situacaoEstoque = (m) => {
+    const atual = totalPorMaterial.get(m.id) ?? 0;
+    const minimo = parametrosPorCodigo.get(m.codigo)?.estoque_minimo;
+    if (atual <= 0) return "zerado";
+    if (minimo === null || minimo === undefined) return "sem_minimo";
+    if (atual < Number(minimo)) return "abaixo_minimo";
+    return "normal";
+  };
+  const resumoGerencial = useMemo(() => {
+    const r = { total: materiais.length, abaixo_minimo: 0, zerado: 0, sem_minimo: 0, normal: 0 };
+    for (const m of materiais) r[situacaoEstoque(m)]++;
+    return r;
+  }, [materiais, totalPorMaterial, parametrosPorCodigo]);
+  function abrirParametro(m) {
+    const p = parametrosPorCodigo.get(m.codigo);
+    setEditandoParametro(m.codigo);
+    setMinimoEdit(p?.estoque_minimo === null || p?.estoque_minimo === undefined ? "" : String(p.estoque_minimo).replace(".", ","));
+    setObservacaoEdit(p?.observacao ?? "");
+    setMensagemParametro("");
+  }
+  async function salvarParametro(codigo) {
+    if (!supabase || !sessao?.user?.id || salvandoParametro) return;
+    const bruto = minimoEdit.trim();
+    const numero = bruto === "" ? null : Number(bruto.replace(",", "."));
+    if (numero !== null && (!Number.isFinite(numero) || numero < 0)) {
+      setMensagemParametro("Informe um mínimo válido (maior ou igual a zero), ou deixe em branco."); return;
+    }
+    setSalvandoParametro(true); setMensagemParametro("");
+    const { error } = await supabase.from("roma66_parametros_estoque").upsert({
+      codigo_material: codigo, estoque_minimo: numero,
+      observacao: observacaoEdit.trim(), atualizado_em: new Date().toISOString(),
+      atualizado_por: sessao.user.id
+    }, { onConflict: "codigo_material" });
+    if (error) setMensagemParametro(`Não foi possível salvar: ${error.message}`);
+    else {
+      setParametros(atuais => [...atuais.filter(p => p.codigo_material !== codigo), {
+        codigo_material: codigo, estoque_minimo: numero, observacao: observacaoEdit.trim()
+      }]);
+      setEditandoParametro(null);
+      setMensagemParametro(`Parâmetros de ${codigo} salvos com sucesso.`);
+    }
+    setSalvandoParametro(false);
+  }
+
   const unidadePorMaterial = useMemo(() => new Map(unidades.map(u => [u.material_id, u.unidade])), [unidades]);
   const nomeUnidade = (id) => {
     // Fonte unica: unidade cadastrada no Supabase para o ID do material.
@@ -319,11 +371,12 @@ export default function Home() {
     const locais = locaisPorMaterial.get(m.id) ?? [];
     const saldo = totalPorMaterial.get(m.id) ?? 0;
     if (!correspondeMaterial(m, buscaEstoque)) return false;
+    if (["abaixo_minimo","normal","sem_minimo","zerado"].includes(filtroEstoque)) return situacaoEstoque(m) === filtroEstoque;
     if (filtroEstoque === "com_saldo") return saldo > 0;
     if (filtroEstoque === "zerado") return saldo <= 0;
     if (filtroEstoque === "sem_endereco") return !locais.some(l => !String(l.endereco.codigo).startsWith("VIRTUAL-") && l.quantidade > 0);
     return true;
-  }), [materiais, locaisPorMaterial, totalPorMaterial, buscaEstoque, filtroEstoque]);
+  }), [materiais, locaisPorMaterial, totalPorMaterial, buscaEstoque, filtroEstoque, parametrosPorCodigo]);
   const enderecosFiltrados = useMemo(() => enderecos.filter(e => {
     if (!termoEndereco) return true;
     const associados = vinculosByEndereco.get(e.codigo) ?? [];
@@ -454,28 +507,53 @@ export default function Home() {
               <section className="roma-panel">
                 <div className="roma-kicker">Módulo 01 / central de estoque</div>
                 <h2>Estoque de Matérias-Primas</h2>
-                <p style={{color:"#a7cbd8"}}>Lista consolidada dos saldos registrados no Supabase. Não soma unidades de medida diferentes. Endereços virtuais aparecem identificados e não representam localização física confirmada.</p>
+                <p style={{color:"#a7cbd8"}}>Estoque atual calculado pelos saldos do Supabase; mínimos e observações são parâmetros independentes. Diferença = estoque atual menos mínimo. Não soma unidades de medida diferentes. Endereços virtuais aparecem identificados e não representam localização física confirmada.</p>
                 <div style={{display:"flex",gap:12,flexWrap:"wrap",margin:"18px 0"}}>
                   <input aria-label="Pesquisar estoque" style={{...fieldStyle,flex:"2 1 260px"}} placeholder="Pesquisar código, cor, família, fornecedor ou gaiola" value={buscaEstoque} onChange={e=>setBuscaEstoque(e.target.value)} />
                   <select aria-label="Filtrar estoque" style={{...fieldStyle,flex:"1 1 190px"}} value={filtroEstoque} onChange={e=>setFiltroEstoque(e.target.value)}>
                     <option value="todos">Todos os materiais</option>
+                    <option value="abaixo_minimo">Abaixo do mínimo</option>
+                    <option value="normal">Estoque normal</option>
+                    <option value="zerado">Estoque zerado</option>
+                    <option value="sem_minimo">Mínimo não definido</option>
                     <option value="com_saldo">Com saldo</option>
                     <option value="zerado">Sem saldo / zerados</option>
                     <option value="sem_endereco">Sem endereço físico com saldo</option>
                   </select>
                 </div>
+                <div style={{display:"flex",gap:10,flexWrap:"wrap",margin:"12px 0"}}>
+                  {[["Materiais",resumoGerencial.total],["Abaixo do mínimo",resumoGerencial.abaixo_minimo],["Zerados",resumoGerencial.zerado],["Sem mínimo",resumoGerencial.sem_minimo],["Normais",resumoGerencial.normal]].map(([nome,valor])=><div key={nome} style={{...cardStyle,flex:"1 1 130px",padding:13,marginBottom:0}}><div style={{fontSize:23,fontWeight:800}}>{valor}</div><div style={{fontSize:12,color:"#b6d6e8"}}>{nome}</div></div>)}
+                </div>
+                {mensagemParametro && <p role="status" style={{color:mensagemParametro.startsWith("Não")?"#fca5a5":"#86efac"}}>{mensagemParametro}</p>}
                 <p style={{color:"#a7cbd8"}}>Exibindo {estoqueFiltrado.length} de {materiais.length} materiais cadastrados.</p>
                 <div style={{overflowX:"auto",border:"1px solid #245a79",borderRadius:7}}>
-                  <table style={{width:"100%",borderCollapse:"collapse",minWidth:730,color:"#e5f5ff",fontSize:14}}>
+                  <table style={{width:"100%",borderCollapse:"collapse",minWidth:1170,color:"#e5f5ff",fontSize:14}}>
                     <thead><tr style={{background:"#0b3655",textAlign:"left"}}>
-                      { ["Código","Matéria-prima","Saldo total","Unidade","Endereço(s) e saldo local"].map(t=><th key={t} style={{padding:13,borderBottom:"1px solid #3ce9ff"}}>{t}</th>) }
+                      { ["Código","Matéria-prima","Estoque atual","Mínimo","Diferença","Situação","Observações / Editar","Unidade","Endereço(s) e saldo local"].map(t=><th key={t} style={{padding:13,borderBottom:"1px solid #3ce9ff"}}>{t}</th>) }
                     </tr></thead>
                     <tbody>{estoqueFiltrado.map((m,i)=>{
                       const locais = (locaisPorMaterial.get(m.id) ?? []).filter(l=>l.quantidade!==0);
+                      const parametro = parametrosPorCodigo.get(m.codigo);
+                      const minimo = parametro?.estoque_minimo;
+                      const definido = minimo !== null && minimo !== undefined;
+                      const atual = totalPorMaterial.get(m.id) ?? 0;
+                      const diferenca = definido ? atual - Number(minimo) : null;
+                      const situacao = situacaoEstoque(m);
+                      const rotulos = {zerado:"Zerado",abaixo_minimo:"Abaixo do mínimo",sem_minimo:"Sem mínimo",normal:"Normal"};
                       return <tr key={m.id} style={{background:i%2===0?"#091d33":"#102c46",verticalAlign:"top"}}>
                         <td style={{padding:12,borderBottom:"1px solid #24445b",whiteSpace:"nowrap"}}>{m.codigo}</td>
                         <td style={{padding:12,borderBottom:"1px solid #24445b"}}>{nomeCompletoMaterial(m)}</td>
                         <td style={{padding:12,borderBottom:"1px solid #24445b",fontWeight:700,color:"#86efac",whiteSpace:"nowrap"}}>{formatQuantidade(totalPorMaterial.get(m.id) ?? 0)}</td>
+                        <td style={{padding:12,borderBottom:"1px solid #24445b",whiteSpace:"nowrap"}}>{definido ? formatQuantidade(Number(minimo)) : "Não definido"}</td>
+                        <td style={{padding:12,borderBottom:"1px solid #24445b",whiteSpace:"nowrap",color:diferenca!==null && diferenca<0?"#fca5a5":"#d1fae5"}}>{diferenca===null?"—":formatQuantidade(diferenca)}</td>
+                        <td style={{padding:12,borderBottom:"1px solid #24445b",whiteSpace:"nowrap",color:situacao==="normal"?"#86efac":situacao==="sem_minimo"?"#fde68a":"#fca5a5"}}>{rotulos[situacao]}</td>
+                        <td style={{padding:12,borderBottom:"1px solid #24445b",minWidth:230}}>
+                          {editandoParametro===m.codigo ? <div style={{display:"grid",gap:7}}>
+                            <label style={{fontSize:12}}>Estoque mínimo <input aria-label={`Estoque mínimo ${m.codigo}`} value={minimoEdit} onChange={e=>setMinimoEdit(e.target.value)} placeholder="Em branco = não definido" style={{...fieldStyle,width:"100%"}} /></label>
+                            <label style={{fontSize:12}}>Observações <textarea aria-label={`Observações ${m.codigo}`} value={observacaoEdit} onChange={e=>setObservacaoEdit(e.target.value)} rows={3} style={{...fieldStyle,width:"100%"}} /></label>
+                            <div style={{display:"flex",gap:6}}><button type="button" disabled={salvandoParametro} onClick={()=>salvarParametro(m.codigo)}>Salvar</button><button type="button" disabled={salvandoParametro} onClick={()=>setEditandoParametro(null)}>Cancelar</button></div>
+                          </div> : <div><div style={{whiteSpace:"pre-wrap",fontSize:12,marginBottom:8}}>{parametro?.observacao || "Sem observações"}</div><button type="button" onClick={()=>abrirParametro(m)} style={{background:"#125d88",color:"white",border:"1px solid #54c8ee",borderRadius:5,padding:"5px 9px",cursor:"pointer"}}>Editar</button></div>}
+                        </td>
                         <td style={{padding:12,borderBottom:"1px solid #24445b"}}>{nomeUnidade(m.id) ?? "Não cadastrada"}</td>
                         <td style={{padding:12,borderBottom:"1px solid #24445b"}}>{locais.length?locais.map((l,j)=><div key={`${l.endereco.id}-${j}`} style={{marginBottom:5}}>{l.endereco.codigo} {String(l.endereco.codigo).startsWith("VIRTUAL-")?"(virtual)":""} — {quantidadeComUnidade(l.quantidade,m.id,m)}</div>):"Sem saldo por endereço"}</td>
                       </tr>;
