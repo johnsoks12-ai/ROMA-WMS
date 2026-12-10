@@ -38,6 +38,7 @@ export default function Home() {
   const [saldos, setSaldos] = useState([]);
   const [classificacoes, setClassificacoes] = useState([]);
   const [grupos, setGrupos] = useState([]);
+  const [unidades, setUnidades] = useState([]);
   const [familiaSelecionada, setFamiliaSelecionada] = useState("");
   const [recarregar, setRecarregar] = useState(0);
   const [busca, setBusca] = useState("");
@@ -69,7 +70,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!sessao?.user?.id || !supabase) {
-      setMateriais([]); setEnderecos([]); setVinculos([]); setSaldos([]); setClassificacoes([]); setGrupos([]); return;
+      setMateriais([]); setEnderecos([]); setVinculos([]); setSaldos([]); setClassificacoes([]); setGrupos([]); setUnidades([]); return;
     }
     let mounted = true;
     async function load() {
@@ -81,10 +82,11 @@ export default function Home() {
         fetchAll("saldos", "material_id,endereco_id,quantidade", "endereco_id"),
         fetchAll("roma_classificacao_materiais", "codigo_material,grupo_id,situacao", "codigo_material"),
         fetchAll("roma_grupos_materiais", "id,nome", "id"),
+        fetchAll("roma5_config_material", "material_id,unidade", "material_id"),
       ]);
       if (!mounted) return;
       const warnings = [];
-      const setters = [setMateriais, setEnderecos, setVinculos, setSaldos, setClassificacoes, setGrupos];
+      const setters = [setMateriais, setEnderecos, setVinculos, setSaldos, setClassificacoes, setGrupos, setUnidades];
       results.forEach((result, index) => {
         if (result.status === "fulfilled") setters[index](result.value);
         else { setters[index]([]); warnings.push(result.reason.message); }
@@ -156,6 +158,20 @@ export default function Home() {
     return mapa;
   }, [saldos]);
   const materialById = useMemo(() => new Map(materiais.map(m => [m.id, m])), [materiais]);
+  const unidadePorMaterial = useMemo(() => new Map(unidades.map(u => [u.material_id, u.unidade])), [unidades]);
+  const nomeUnidade = (id, material) => {
+    const unidade = String(unidadePorMaterial.get(id) ?? "").trim().toUpperCase();
+    // Confirmado pelo usuario para os dois materiais da gaiola A01-R01-INF-D-G05.
+    if (!unidade || unidade === "UN") {
+      if (["Caramelo (1)", "Pueblo(2)", "Pueblo (2)"].includes(String(material?.descricao ?? "").trim())) return "metros";
+      return null;
+    }
+    return ({ M: "metros", METRO: "metros", METROS: "metros", KG: "kg", QUILO: "kg", QUILOS: "kg", UNIDADE: "unidades", UNIDADES: "unidades", UN: "unidades", CX: "caixas", CAIXA: "caixas", CAIXAS: "caixas", ROLO: "rolos", ROLOS: "rolos" })[unidade] ?? unidade.toLowerCase();
+  };
+  const quantidadeComUnidade = (valor, id, material) => {
+    const unidade = nomeUnidade(id, material);
+    return `${formatQuantidade(valor)}${unidade ? ` ${unidade}` : ""}`;
+  };
   const formatQuantidade = (valor) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(valor);
   const enderecosByCode = useMemo(() => new Map(enderecos.map(e => [e.codigo, e])), [enderecos]);
   const linksByMaterial = useMemo(() => {
@@ -424,17 +440,23 @@ export default function Home() {
                     <div style={{ marginTop: 14, padding: 13, background: "rgba(0,188,255,.07)", border: "1px solid rgba(60,233,255,.35)" }}>
                                              <strong style={{ color: "#8ef5ff" }}>ESTOQUE NESTE ENDEREÇO</strong>
                        <p style={{ margin: "8px 0", color: "#86efac", fontWeight: 700 }}>
-                         Total registrado nesta posição: {formatQuantidade(totalPorEndereco.get(e.id) ?? 0)}
+                         {(() => {
+                           const comSaldo = itens.filter(item => item.quantidade > 0);
+                           const unidadesLocais = [...new Set(comSaldo.map(item => nomeUnidade(item.id, item.material) ?? "SEM_UNIDADE"))];
+                           return unidadesLocais.length === 1 && unidadesLocais[0] !== "SEM_UNIDADE"
+                             ? `Total registrado neste endereço: ${formatQuantidade(totalPorEndereco.get(e.id) ?? 0)} ${unidadesLocais[0]}`
+                             : "Estoque por material (unidades diferentes ou não cadastradas)";
+                         })()}
                        </p>
                       {itens.length === 0 ? <p style={{ fontSize: 14, color: "#cbd5e1" }}>Sem saldo físico registrado ou vínculo identificado neste endereço.</p> :
                         itens.map(item => <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "9px 0", borderBottom: "1px solid rgba(100,190,220,.18)" }}>
                           <span>{item.material ? `${item.material.descricao}${item.material.variante ? ` — ${item.material.variante}` : ""}` : `Material ${item.id}`}</span>
                                                      <div style={{ textAlign: "right", flexShrink: 0 }}>
-                             <strong style={{ whiteSpace: "nowrap", color: item.quantidade > 0 ? "#86efac" : "#fcd34d" }}>{formatQuantidade(item.quantidade)} nesta posição</strong>
-                             <div style={{ fontSize: 12, color: "#a7cbd8" }}>Total do material: {formatQuantidade(totalPorMaterial.get(item.id) ?? 0)}</div>
+                             <strong style={{ whiteSpace: "nowrap", color: item.quantidade > 0 ? "#86efac" : "#fcd34d" }}>{quantidadeComUnidade(item.quantidade, item.id, item.material)}</strong>
+                             <div style={{ fontSize: 12, color: "#a7cbd8" }}>Total do material: {quantidadeComUnidade(totalPorMaterial.get(item.id) ?? 0, item.id, item.material)}</div>
                            </div>
                         </div>)}
-                      <small style={{ color: "#a7cbd8" }}>A unidade de medida (ex.: metros) ainda precisa ser conferida no cadastro. Saldos do endereço virtual não são atribuídos automaticamente às gaiolas.</small>
+                      <small style={{ color: "#a7cbd8" }}>Materiais sem unidade cadastrada mostram somente a quantidade. Saldos virtuais não são atribuídos automaticamente às gaiolas.</small>
                     </div>
                     <div style={{ marginTop: 12, borderTop: "1px solid #475569", paddingTop: 10 }}>
                       <strong style={{ fontSize: 14 }}>Materiais vinculados: {links.length}</strong>
