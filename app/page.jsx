@@ -457,6 +457,42 @@ export default function Home() {
         .roma-shell article {border-radius:2px 18px 2px 18px!important;background:linear-gradient(125deg,#08233c,#04111f)!important;border:1px solid #155e7c!important;box-shadow:inset 0 1px 0 #4bc9ff22,0 8px 24px #0005;}
         .roma-nav-button { border-radius:3px!important;letter-spacing:2px!important; }
         @media(max-width:600px){.roma-header-inner {min-height:0;}.hud-rail {font-size:9px;letter-spacing:1px}.hud-overline {font-size:10px}.login-panel {padding:24px 18px!important}.hud-login-head {gap:14px}.hud-emblem {flex-basis:55px;height:55px}.hud-emblem-core {font-size:30px}.hud-login-head strong {font-size:15px}.hud-dashboard-banner {padding:18px;min-height:150px}.hud-radar {flex-basis:80px;width:80px;height:80px}.hud-metrics {gap:6px}.hud-metrics>div {padding:10px 7px}.hud-metrics small,.hud-metrics span {font-size:9px;letter-spacing:0}.hud-metrics strong {font-size:28px}}
+
+        /* ROMA WMS - EMERALD TECH | camada exclusivamente visual */
+        .roma-shell { --cyan:#22e5aa; --ice:#d9fff3; --deep:#03131c; color:#e7f9f5; background:radial-gradient(ellipse at 78% -10%,rgba(0,183,140,.18),transparent 43%),radial-gradient(ellipse at 0% 85%,rgba(0,96,112,.18),transparent 40%),linear-gradient(145deg,#031019,#061c29 54%,#030d15)!important; font-family:'Rajdhani',Arial,sans-serif!important; }
+        .roma-shell:before { opacity:.22;background-image:linear-gradient(rgba(22,218,167,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(22,218,167,.12) 1px,transparent 1px); }
+        .roma-header { border-bottom:1px solid rgba(29,229,163,.6);background:radial-gradient(circle at 76% 0%,rgba(12,194,139,.17),transparent 40%),linear-gradient(112deg,#04121b,#09283a 60%,#03141d)!important;box-shadow:0 12px 45px rgba(0,0,0,.3),inset 0 -1px 22px rgba(0,232,153,.08)!important; }
+        .roma-header:after { border-color:rgba(34,231,171,.17);box-shadow:0 0 0 38px rgba(19,190,142,.035),0 0 0 95px rgba(19,190,142,.025); }
+        .roma-brand { text-shadow:0 3px 0 #53726e,0 7px 0 #193b3b,0 0 35px rgba(80,255,189,.18)!important; }
+        .roma-brand-sub,.roma-headline-sub,.hud-overline,.hud-tiny { color:#7ceac6!important; }
+        .roma-headline { text-shadow:0 0 25px rgba(0,212,143,.25)!important; }
+        .roma-headline em { color:#34e5a5!important; }
+        .roma-rule { background:linear-gradient(90deg,transparent,#0fcf98 20%,#caffed 50%,#0fcf98 80%,transparent)!important;box-shadow:0 0 14px rgba(20,215,148,.4)!important; }
+        .roma-status,.roma-status strong,.roma-kicker,.hud-dashboard-banner small { color:#7aeec8!important; }
+        .roma-panel { border:1px solid rgba(61,219,174,.3)!important;background:linear-gradient(135deg,rgba(9,39,49,.91),rgba(3,17,29,.96))!important;border-radius:18px!important;box-shadow:0 16px 42px rgba(0,0,0,.28),inset 0 1px 0 rgba(220,255,244,.09)!important;backdrop-filter:blur(16px); }
+        .roma-panel:before { background:linear-gradient(90deg,#14d69b,#a9ffde,transparent)!important;box-shadow:0 0 16px rgba(0,225,149,.28)!important; }
+        .roma-panel:after { border-color:rgba(43,235,171,.48)!important; }
+        .roma-shell article { border:1px solid rgba(43,190,155,.25)!important;background:linear-gradient(135deg,rgba(12,42,52,.85),rgba(5,22,33,.92))!important;border-radius:14px!important;box-shadow:0 8px 22px rgba(0,0,0,.2),inset 0 1px 0 rgba(207,255,237,.06)!important; }
+        .roma-shell article:before { background:linear-gradient(#25e8ae,transparent)!important; }
+        .roma-shell article:hover { border-color:rgba(46,237,172,.6)!important; }
+        .roma-shell article strong { color:#baffdf!important; }
+        .roma-shell h2 { text-shadow:none!important;letter-spacing:.8px!important; }
+        .roma-kicker:before { background:#24e1a5!important;box-shadow:0 0 10px rgba(26,232,156,.4)!important; }
+        .roma-shell input:focus { outline-color:#21dda5!important;box-shadow:0 0 20px rgba(15,208,145,.15)!important; }
+        .roma-shell button:hover { box-shadow:0 0 17px rgba(26,218,158,.18)!important; }
+        .hud-topline,.hud-rail { border-color:rgba(46,218,171,.28)!important;background:#04131b!important;color:#8ddfc7!important; }
+        .hud-dashboard-banner { border:1px solid rgba(49,224,169,.5)!important;background:radial-gradient(ellipse at 88% 0%,rgba(11,218,147,.22),transparent 45%),linear-gradient(115deg,#08202d,#051620)!important;box-shadow:inset 0 0 36px rgba(0,214,141,.07),0 0 22px rgba(0,201,142,.07)!important;border-radius:18px!important; }
+        .hud-dashboard-banner strong { color:#f0fff9!important; }
+        .hud-radar { border-color:#24dca4!important;box-shadow:0 0 0 12px rgba(0,220,143,.05),inset 0 0 28px rgba(0,211,142,.25),0 0 20px rgba(0,210,146,.16)!important;background:repeating-radial-gradient(circle,transparent 0 22px,rgba(0,214,143,.15) 23px 24px)!important; }
+        .hud-radar-center { color:#c7ffeb!important;text-shadow:0 0 12px rgba(0,220,153,.5)!important; }
+        .hud-metrics>div { border:1px solid rgba(55,204,166,.3)!important;border-left:3px solid #22e2a6!important;background:linear-gradient(145deg,rgba(13,50,61,.92),rgba(5,23,33,.96))!important;border-radius:14px!important;box-shadow:inset 0 1px 0 rgba(219,255,240,.08),0 8px 26px rgba(0,0,0,.18); }
+        .hud-metrics strong { text-shadow:none!important;color:#effff8!important; }
+        .hud-metrics small,.hud-metrics span { color:#93ddc7!important; }
+        .roma-nav-button { border:1px solid rgba(56,207,165,.35)!important;background:#102e39!important;border-radius:10px!important;letter-spacing:.5px!important;text-transform:none!important; }
+        .roma-nav-button[aria-pressed="true"] { background:linear-gradient(110deg,#087b63,#0cb982)!important;border-color:#36f2b4!important;box-shadow:0 4px 18px rgba(0,202,137,.2)!important; }
+        .roma-material-showcase { display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 23px; }
+        .roma-material-showcase span { padding:9px 13px;border:1px solid rgba(70,223,175,.25);border-radius:999px;background:linear-gradient(125deg,rgba(18,65,71,.8),rgba(7,34,43,.9));color:#c6f9e8;font-size:13px;font-weight:700;letter-spacing:.3px; }
+        @media(max-width:600px) { .roma-material-showcase span { font-size:11px;padding:7px 10px; } .hud-metrics {grid-template-columns:repeat(3,minmax(0,1fr));} }
       `}</style>
       <div className="hud-topline"><span>◉ ROMA // INDUSTRIAL INTELLIGENCE</span><span>WMS · V2.0</span></div>
       <header className="roma-header">
@@ -486,6 +522,7 @@ export default function Home() {
         ) : (
           <section>
             <div className="hud-dashboard-banner"><div><small>● TERMINAL AUTENTICADO / OPERAÇÃO ATIVA</small><strong>CENTRO DE CONTROLE</strong><span>Gestão inteligente de materiais e localização física</span></div><div className="hud-radar"><div className="hud-radar-center">WMS</div></div></div>
+            <div className="roma-material-showcase" aria-label="Linhas de materiais e insumos da Roma Dublados"><span>Revestimentos automotivos</span><span>Sintéticos</span><span>Malharias</span><span>Espumas</span><span>Feltros</span><span>Fios para bordado</span><span>Colas</span><span>Jumbos</span></div>
             <div className="hud-metrics"><div><small>MATERIAIS CADASTRADOS</small><strong>{materiais.length}</strong><span>BASE DE DADOS</span></div><div><small>ENDEREÇOS MAPEADOS</small><strong>{enderecos.length}</strong><span>LOCALIZAÇÃO FÍSICA</span></div><div><small>VÍNCULOS CADASTRADOS</small><strong>{vinculos.length}</strong><span>CONFERÊNCIA INDIVIDUAL</span></div></div>
             <p style={{ overflowWrap: "anywhere" }}>Conectado: {sessao.user.email}</p>
             <button onClick={sair} style={{ padding: "10px 16px", borderRadius: 8, cursor: "pointer" }}>Sair</button>
