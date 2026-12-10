@@ -159,14 +159,19 @@ export default function Home() {
   }, [saldos]);
   const materialById = useMemo(() => new Map(materiais.map(m => [m.id, m])), [materiais]);
   const unidadePorMaterial = useMemo(() => new Map(unidades.map(u => [u.material_id, u.unidade])), [unidades]);
-  const nomeUnidade = (id, material) => {
+  const nomeUnidade = (id) => {
+    // Fonte unica: unidade cadastrada no Supabase para o ID do material.
+    // Nunca inferir unidade pela descricao: ha malhas em KG e tecidos em M.
     const unidade = String(unidadePorMaterial.get(id) ?? "").trim().toUpperCase();
-    // Confirmado pelo usuario para os dois materiais da gaiola A01-R01-INF-D-G05.
-    if (!unidade || unidade === "UN") {
-      if (["Caramelo (1)", "Pueblo(2)", "Pueblo (2)"].includes(String(material?.descricao ?? "").trim())) return "metros";
-      return null;
-    }
-    return ({ M: "metros", METRO: "metros", METROS: "metros", KG: "kg", QUILO: "kg", QUILOS: "kg", UNIDADE: "unidades", UNIDADES: "unidades", UN: "unidades", CX: "caixas", CAIXA: "caixas", CAIXAS: "caixas", ROLO: "rolos", ROLOS: "rolos" })[unidade] ?? unidade.toLowerCase();
+    if (!unidade) return null;
+    return ({
+      M: "metros", MT: "metros", METRO: "metros", METROS: "metros",
+      KG: "kg", KGS: "kg", QUILO: "kg", QUILOS: "kg",
+      UN: "unidades", UNID: "unidades", UND: "unidades",
+      UNIDADE: "unidades", UNIDADES: "unidades",
+      CX: "caixas", CAIXA: "caixas", CAIXAS: "caixas",
+      ROLO: "rolos", ROLOS: "rolos"
+    })[unidade] ?? unidade.toLowerCase();
   };
   const quantidadeComUnidade = (valor, id, material) => {
     const unidade = nomeUnidade(id, material);
@@ -456,7 +461,7 @@ export default function Home() {
                              <div style={{ fontSize: 12, color: "#a7cbd8" }}>Total do material: {quantidadeComUnidade(totalPorMaterial.get(item.id) ?? 0, item.id, item.material)}</div>
                            </div>
                         </div>)}
-                      <small style={{ color: "#a7cbd8" }}>Materiais sem unidade cadastrada mostram somente a quantidade. Saldos virtuais não são atribuídos automaticamente às gaiolas.</small>
+                      <small style={{ color: "#a7cbd8" }}>Unidades exibidas conforme o cadastro no Supabase; confira o aviso acima se alguma estiver ausente. Saldos virtuais não são atribuídos automaticamente às gaiolas.</small>
                     </div>
                     <div style={{ marginTop: 12, borderTop: "1px solid #475569", paddingTop: 10 }}>
                       <strong style={{ fontSize: 14 }}>Materiais vinculados: {links.length}</strong>
