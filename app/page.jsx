@@ -52,6 +52,7 @@ export default function Home() {
   const [carregando, setCarregando] = useState(false);
   const [tipoMov, setTipoMov] = useState("ENTRADA");
   const [materialMov, setMaterialMov] = useState("");
+  const [buscaMaterialMov, setBuscaMaterialMov] = useState("");
   const [origemMov, setOrigemMov] = useState("");
   const [destinoMov, setDestinoMov] = useState("");
   const [quantidadeMov, setQuantidadeMov] = useState("");
@@ -482,10 +483,22 @@ export default function Home() {
                     </select>
                   </label>
                   <label>Material
+                    <input
+                      type="search"
+                      style={{...fieldStyle,marginTop:8,marginBottom:8}}
+                      placeholder="Digite nome ou código: ex. c, caramelo, ROMA-0033"
+                      aria-label="Pesquisar material por nome ou código"
+                      value={buscaMaterialMov}
+                      onChange={e=>setBuscaMaterialMov(e.target.value)}
+                    />
                     <select style={fieldStyle} value={materialMov} onChange={e=>{setMaterialMov(e.target.value);setOrigemMov("");setDestinoMov("");setConfirmarMov(false);}} required>
                       <option value="">Selecione um material</option>
-                      {materiais.map(m=><option key={m.id} value={m.id}>{m.codigo} — {m.descricao}</option>)}
+                      {materiais.filter(m => {
+                        const normalizar = t => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+                        return normalizar(`${m.codigo} ${m.descricao}`).includes(normalizar(buscaMaterialMov.trim())) || String(m.id) === String(materialMov);
+                      }).map(m=><option key={m.id} value={m.id}>{m.codigo} — {m.descricao}</option>)}
                     </select>
+                    <small style={{display:"block",marginTop:6,opacity:.8}}>A busca encontra o texto em qualquer parte do nome, sem diferenciar maiúsculas ou acentos. Depois selecione o material na lista.</small>
                   </label>
                   {materialMov && <p style={{color:"#86efac"}}>Saldo geral: {quantidadeComUnidade(totalPorMaterial.get(materialMov) ?? 0,materialMov,materialById.get(materialMov))}</p>}
                   <label>Quantidade {materialMov ? `(${nomeUnidade(materialMov) ?? "unidade não cadastrada"})` : ""}
