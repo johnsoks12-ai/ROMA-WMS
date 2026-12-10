@@ -43,11 +43,25 @@ export default function Home() {
   const [recarregar, setRecarregar] = useState(0);
   const [busca, setBusca] = useState("");
   const [buscaEndereco, setBuscaEndereco] = useState("");
-  const [aba, setAba] = useState("materiais");
+  const [buscaEstoque, setBuscaEstoque] = useState("");
+  const [filtroEstoque, setFiltroEstoque] = useState("todos");
+  const [aba, setAba] = useState("estoque");
   const [plantaAmpliada, setPlantaAmpliada] = useState(false);
   const [erro, setErro] = useState("");
   const [avisos, setAvisos] = useState([]);
   const [carregando, setCarregando] = useState(false);
+  const [tipoMov, setTipoMov] = useState("ENTRADA");
+  const [materialMov, setMaterialMov] = useState("");
+  const [origemMov, setOrigemMov] = useState("");
+  const [destinoMov, setDestinoMov] = useState("");
+  const [quantidadeMov, setQuantidadeMov] = useState("");
+  const [obsMov, setObsMov] = useState("");
+  const [sugestoesMov, setSugestoesMov] = useState([]);
+  const [historicoMov, setHistoricoMov] = useState([]);
+  const [erroMov, setErroMov] = useState("");
+  const [sucessoMov, setSucessoMov] = useState("");
+  const [enviandoMov, setEnviandoMov] = useState(false);
+  const [confirmarMov, setConfirmarMov] = useState(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -125,6 +139,69 @@ export default function Home() {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
     if (error) setErro(error.message);
+  }
+
+  useEffect(() => {
+    if (!sessao?.user?.id || aba !== "movimentacoes") return;
+    let ativo = true;
+    supabase.from("roma6_movimentacoes")
+      .select("id,tipo,material_id,origem_endereco_id,destino_endereco_id,quantidade,unidade,criado_em,observacao")
+      .order("criado_em", { ascending: false }).limit(30)
+      .then(({data,error}) => {
+        if (!ativo) return;
+        if (error) setErroMov("Histórico: " + error.message);
+        else setHistoricoMov(data ?? []);
+      });
+    return () => { ativo = false; };
+  }, [sessao?.user?.id, aba, recarregar]);
+
+  useEffect(() => {
+    if (!sessao?.user?.id || !materialMov || tipoMov === "ENTRADA") {
+      setSugestoesMov([]); return;
+    }
+    let ativo = true;
+    const q = Number(String(quantidadeMov).replace(",", "."));
+    supabase.rpc("roma6_sugerir_origens", {
+      p_material_id: materialMov,
+      p_quantidade: Number.isFinite(q) && q > 0 ? q : 0
+    }).then(({data,error}) => {
+      if (!ativo) return;
+      if (error) setErroMov("Sugestões: " + error.message);
+      else setSugestoesMov(data ?? []);
+    });
+    return () => { ativo = false; };
+  }, [sessao?.user?.id, materialMov, quantidadeMov, tipoMov, recarregar]);
+
+  async function registrarMovimentacao(event) {
+    event.preventDefault();
+    if (enviandoMov) return;
+    setErroMov(""); setSucessoMov("");
+    const q = Number(String(quantidadeMov).trim().replace(",", "."));
+    if (!materialMov || !Number.isFinite(q) || q <= 0) {
+      setErroMov("Escolha o material e uma quantidade positiva."); return;
+    }
+    const origem = tipoMov === "ENTRADA" ? null : origemMov || null;
+    const destino = tipoMov === "SAIDA" ? null : destinoMov || null;
+    if ((tipoMov !== "ENTRADA" && !origem) || (tipoMov !== "SAIDA" && !destino) || (origem && origem === destino)) {
+      setErroMov("Confira os endereços de origem e destino."); return;
+    }
+    const saldoOrigem = saldos.find(x => x.material_id === materialMov && x.endereco_id === origem);
+    if (origem && Number(saldoOrigem?.quantidade ?? 0) < q) {
+      setErroMov("Saldo insuficiente no endereço de origem."); return;
+    }
+    if (!confirmarMov) { setConfirmarMov(true); return; }
+    setEnviandoMov(true);
+    // Mesmo ID em repetição evita duplicar uma operação no servidor.
+    const id = crypto.randomUUID();
+    const {data,error} = await supabase.rpc("roma6_movimentar", {
+      p_id:id, p_tipo:tipoMov, p_material_id:materialMov,
+      p_quantidade:q, p_origem_endereco_id:origem,
+      p_destino_endereco_id:destino, p_observacao:obsMov.trim() || null
+    });
+    setEnviandoMov(false); setConfirmarMov(false);
+    if (error) { setErroMov("Movimentação não confirmada: " + error.message); return; }
+    setSucessoMov(`Movimentação ${data?.status === "ja_registrada" ? "já registrada" : "registrada"} com sucesso. ID: ${id}`);
+    setQuantidadeMov(""); setObsMov(""); setRecarregar(n => n + 1);
   }
 
   const materialByCode = useMemo(() => new Map(materiais.map(m => [m.codigo, m])), [materiais]);
@@ -222,6 +299,16 @@ export default function Home() {
     }
     return mapa;
   }, [saldos, enderecosPorId]);
+  const estoqueFiltrado = useMemo(() => materiais.filter(m => {
+    const locais = locaisPorMaterial.get(m.id) ?? [];
+    const saldo = totalPorMaterial.get(m.id) ?? 0;
+    const texto = [m.codigo, m.descricao, m.variante, ...locais.map(l => l.endereco.codigo)].join(" ");
+    if (!normalizarBusca(texto).includes(normalizarBusca(buscaEstoque))) return false;
+    if (filtroEstoque === "com_saldo") return saldo > 0;
+    if (filtroEstoque === "zerado") return saldo <= 0;
+    if (filtroEstoque === "sem_endereco") return !locais.some(l => !String(l.endereco.codigo).startsWith("VIRTUAL-") && l.quantidade > 0);
+    return true;
+  }), [materiais, locaisPorMaterial, totalPorMaterial, buscaEstoque, filtroEstoque]);
   const enderecosFiltrados = useMemo(() => enderecos.filter(e => {
     if (!termoEndereco) return true;
     const associados = vinculosByEndereco.get(e.codigo) ?? [];
@@ -340,7 +427,7 @@ export default function Home() {
                 style={{ marginBottom: 12, padding: "10px 16px", background: "#075985", border: "1px solid #3ce9ff", color: "white", cursor: "pointer", borderRadius: 5 }}>
                 {carregando ? "Atualizando dados..." : "Atualizar estoque e endereçamento"}
               </button>
-              {[["materiais", "Materiais"], ["enderecos", "Endereçamento"], ["planta", "Planta do Almoxarifado"]].map(([id, label]) => (
+              {[["estoque", "Estoque de Matérias-Primas"], ["materiais", "Materiais"], ["enderecos", "Endereçamento"], ["movimentacoes", "Movimentações"], ["planta", "Planta do Almoxarifado"]].map(([id, label]) => (
                 <button className="roma-nav-button" key={id} type="button" onClick={() => setAba(id)} aria-pressed={aba === id}
                   style={{ padding: "12px 18px", borderRadius: 9, border: "1px solid #39a9e9", background: aba === id ? "linear-gradient(110deg,#0878d7,#00a8ec)" : "#143052", color: "white", fontSize: 15, fontWeight: "bold", cursor: "pointer" }}>
                   {label}
@@ -348,7 +435,91 @@ export default function Home() {
               ))}
             </nav>
 
-            {aba === "materiais" ? (
+            {aba === "estoque" ? (
+              <section className="roma-panel">
+                <div className="roma-kicker">Módulo 01 / central de estoque</div>
+                <h2>Estoque de Matérias-Primas</h2>
+                <p style={{color:"#a7cbd8"}}>Lista consolidada dos saldos registrados no Supabase. Não soma unidades de medida diferentes. Endereços virtuais aparecem identificados e não representam localização física confirmada.</p>
+                <div style={{display:"flex",gap:12,flexWrap:"wrap",margin:"18px 0"}}>
+                  <input aria-label="Pesquisar estoque" style={{...fieldStyle,flex:"2 1 260px"}} placeholder="Pesquisar código, descrição ou gaiola" value={buscaEstoque} onChange={e=>setBuscaEstoque(e.target.value)} />
+                  <select aria-label="Filtrar estoque" style={{...fieldStyle,flex:"1 1 190px"}} value={filtroEstoque} onChange={e=>setFiltroEstoque(e.target.value)}>
+                    <option value="todos">Todos os materiais</option>
+                    <option value="com_saldo">Com saldo</option>
+                    <option value="zerado">Sem saldo / zerados</option>
+                    <option value="sem_endereco">Sem endereço físico com saldo</option>
+                  </select>
+                </div>
+                <p style={{color:"#a7cbd8"}}>Exibindo {estoqueFiltrado.length} de {materiais.length} materiais cadastrados.</p>
+                <div style={{overflowX:"auto",border:"1px solid #245a79",borderRadius:7}}>
+                  <table style={{width:"100%",borderCollapse:"collapse",minWidth:730,color:"#e5f5ff",fontSize:14}}>
+                    <thead><tr style={{background:"#0b3655",textAlign:"left"}}>
+                      { ["Código","Matéria-prima","Saldo total","Unidade","Endereço(s) e saldo local"].map(t=><th key={t} style={{padding:13,borderBottom:"1px solid #3ce9ff"}}>{t}</th>) }
+                    </tr></thead>
+                    <tbody>{estoqueFiltrado.map((m,i)=>{
+                      const locais = (locaisPorMaterial.get(m.id) ?? []).filter(l=>l.quantidade!==0);
+                      return <tr key={m.id} style={{background:i%2===0?"#091d33":"#102c46",verticalAlign:"top"}}>
+                        <td style={{padding:12,borderBottom:"1px solid #24445b",whiteSpace:"nowrap"}}>{m.codigo}</td>
+                        <td style={{padding:12,borderBottom:"1px solid #24445b"}}>{m.descricao}{m.variante?` — ${m.variante}`:""}</td>
+                        <td style={{padding:12,borderBottom:"1px solid #24445b",fontWeight:700,color:"#86efac",whiteSpace:"nowrap"}}>{formatQuantidade(totalPorMaterial.get(m.id) ?? 0)}</td>
+                        <td style={{padding:12,borderBottom:"1px solid #24445b"}}>{nomeUnidade(m.id) ?? "Não cadastrada"}</td>
+                        <td style={{padding:12,borderBottom:"1px solid #24445b"}}>{locais.length?locais.map((l,j)=><div key={`${l.endereco.id}-${j}`} style={{marginBottom:5}}>{l.endereco.codigo} {String(l.endereco.codigo).startsWith("VIRTUAL-")?"(virtual)":""} — {quantidadeComUnidade(l.quantidade,m.id,m)}</div>):"Sem saldo por endereço"}</td>
+                      </tr>;
+                    })}</tbody>
+                  </table>
+                </div>
+                {estoqueFiltrado.length===0 && <p>Nenhum material encontrado com os filtros selecionados.</p>}
+              </section>
+            ) : aba === "movimentacoes" ? (
+
+              <section className="roma-panel">
+                <div className="roma-kicker">Módulo 03 / operação</div>
+                <h2>Movimentações de estoque</h2>
+                <p style={{color:"#a7cbd8"}}>Uma operação atualiza o saldo do material e da gaiola no Supabase. Operações reais: confira antes de confirmar.</p>
+                <form onSubmit={registrarMovimentacao} style={{display:"grid",gap:14,maxWidth:780,marginTop:18}}>
+                  <label>Tipo de operação
+                    <select style={fieldStyle} value={tipoMov} onChange={e=>{setTipoMov(e.target.value);setOrigemMov("");setDestinoMov("");setConfirmarMov(false);}}>
+                      <option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option><option value="TRANSFERENCIA">Transferência entre gaiolas</option>
+                    </select>
+                  </label>
+                  <label>Material
+                    <select style={fieldStyle} value={materialMov} onChange={e=>{setMaterialMov(e.target.value);setOrigemMov("");setDestinoMov("");setConfirmarMov(false);}} required>
+                      <option value="">Selecione um material</option>
+                      {materiais.map(m=><option key={m.id} value={m.id}>{m.codigo} — {m.descricao}</option>)}
+                    </select>
+                  </label>
+                  {materialMov && <p style={{color:"#86efac"}}>Saldo geral: {quantidadeComUnidade(totalPorMaterial.get(materialMov) ?? 0,materialMov,materialById.get(materialMov))}</p>}
+                  <label>Quantidade {materialMov ? `(${nomeUnidade(materialMov) ?? "unidade não cadastrada"})` : ""}
+                    <input style={fieldStyle} type="text" inputMode="decimal" placeholder="Ex.: 120,5" value={quantidadeMov} onChange={e=>{setQuantidadeMov(e.target.value);setConfirmarMov(false);}} required />
+                  </label>
+                  {tipoMov !== "ENTRADA" && <label>Gaiola / endereço de origem
+                    <select style={fieldStyle} value={origemMov} onChange={e=>{setOrigemMov(e.target.value);setConfirmarMov(false);}} required>
+                      <option value="">Selecione a origem</option>
+                      {sugestoesMov.map((o,i)=><option key={o.endereco_id} value={o.endereco_id}>{i===0 ? "★ Sugestão: " : ""}{o.codigo} — {quantidadeComUnidade(o.saldo,materialMov,materialById.get(materialMov))}{o.atende_sozinha ? " (atende)" : ""}</option>)}
+                    </select>
+                  </label>}
+                  {tipoMov !== "SAIDA" && <label>Gaiola / endereço de destino
+                    <select style={fieldStyle} value={destinoMov} onChange={e=>{setDestinoMov(e.target.value);setConfirmarMov(false);}} required>
+                      <option value="">Selecione o destino</option>
+                      {enderecos.filter(e=>e.ativo && !String(e.codigo).startsWith("VIRTUAL-")).map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}
+                    </select>
+                  </label>}
+                  <label>Observação (opcional)
+                    <input style={fieldStyle} value={obsMov} onChange={e=>setObsMov(e.target.value)} placeholder="Requisição, fornecedor, motivo..." />
+                  </label>
+                  {erroMov && <p role="alert" style={{color:"#fca5a5"}}>{erroMov}</p>}
+                  {sucessoMov && <p role="status" style={{color:"#86efac"}}>{sucessoMov}</p>}
+                  {confirmarMov && <p style={{color:"#fcd34d",border:"1px solid #fcd34d",padding:12}}>Confirme: {tipoMov} de {quantidadeComUnidade(Number(String(quantidadeMov).replace(",",".")),materialMov,materialById.get(materialMov))}. Esta ação altera o estoque imediatamente.</p>}
+                  <button type="submit" disabled={enviandoMov || carregando} style={{padding:15,background:confirmarMov?"#047857":"#0868a8",color:"white",border:"1px solid #3ce9ff",borderRadius:8,fontWeight:700}}>{enviandoMov?"Registrando...":confirmarMov?"Confirmar movimentação":"Revisar movimentação"}</button>
+                </form>
+                <h3 style={{marginTop:30}}>Últimas movimentações</h3>
+                {historicoMov.length === 0 && <p style={{color:"#a7cbd8"}}>Nenhuma movimentação registrada ou histórico indisponível.</p>}
+                {historicoMov.map(h=><article key={h.id} style={{...cardStyle,padding:12}}>
+                  <strong>{h.tipo} — {materialById.get(h.material_id)?.descricao ?? h.material_id}</strong>
+                  <p>{quantidadeComUnidade(h.quantidade,h.material_id,materialById.get(h.material_id))} · {new Date(h.criado_em).toLocaleString("pt-BR")}</p>
+                  <small>Origem: {enderecos.find(e=>e.id===h.origem_endereco_id)?.codigo ?? "—"} · Destino: {enderecos.find(e=>e.id===h.destino_endereco_id)?.codigo ?? "—"}</small>
+                </article>)}
+              </section>
+            ) : aba === "materiais" ? (
               <section>
                 <div className="roma-kicker">Módulo 01 / inventário</div><h2>Cadastro de materiais</h2>
                 <p>Total carregado: {materiais.length}</p>
@@ -374,7 +545,7 @@ export default function Home() {
                     )}
                                          {m.variante && <small>{m.variante}</small>}
                      <p style={{ color: "#86efac", fontWeight: 700, margin: "10px 0" }}>
-                       Saldo total registrado: {formatQuantidade(totalPorMaterial.get(m.id) ?? 0)}
+                       Saldo total registrado: {quantidadeComUnidade(totalPorMaterial.get(m.id) ?? 0, m.id, m)}
                      </p>
                     {links.length > 0 && <div style={{ marginTop: 12, fontSize: 13, color: "#cbd5e1" }}>
                       {links.map((v, i) => <div key={`${v.codigo_endereco}-${i}`}>
@@ -420,9 +591,9 @@ export default function Home() {
                     const vinculados = (linksByMaterial.get(m.codigo) ?? []).filter(v => v.situacao === "confirmado");
                     return <div key={m.id} style={{ padding: "12px 0", borderBottom: "1px solid #28506b" }}>
                       <strong>{m.codigo} — {m.descricao}</strong>
-                      {fisicos.map(l => <p key={l.endereco.id} style={{ margin: "5px 0", color: "#86efac" }}>Endereço físico: {l.endereco.codigo} · Saldo: {formatQuantidade(l.quantidade)}</p>)}
+                      {fisicos.map(l => <p key={l.endereco.id} style={{ margin: "5px 0", color: "#86efac" }}>Endereço físico: {l.endereco.codigo} · Saldo: {quantidadeComUnidade(l.quantidade, m.id, m)}</p>)}
                       {vinculados.filter(v => !fisicos.some(l => l.endereco.codigo === v.codigo_endereco)).map((v,i) => <p key={`${v.codigo_endereco}-${i}`} style={{ margin: "5px 0", color: "#fcd34d" }}>Vínculo confirmado: {v.codigo_endereco} · Sem saldo físico registrado</p>)}
-                      {virtuais.map(l => <p key={l.endereco.id} style={{ margin: "5px 0", color: "#fcd34d" }}>Estoque virtual (localização pendente): {formatQuantidade(l.quantidade)}</p>)}
+                      {virtuais.map(l => <p key={l.endereco.id} style={{ margin: "5px 0", color: "#fcd34d" }}>Estoque virtual (localização pendente): {quantidadeComUnidade(l.quantidade, m.id, m)}</p>)}
                       {locais.length === 0 && vinculados.length === 0 && <p style={{ color: "#cbd5e1", margin: "5px 0" }}>Sem localização ou saldo registrado.</p>}
                     </div>;
                   })}
