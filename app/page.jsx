@@ -474,8 +474,83 @@ export default function Home() {
 .emerald-content .roma-panel{background:linear-gradient(145deg,#102a31,#091e26)!important;border:1px solid #2c615e!important;border-radius:16px!important;box-shadow:0 10px 35px #0003!important}.emerald-content .roma-panel:before{background:linear-gradient(90deg,#14c68f,transparent)!important}.emerald-content .roma-panel h2{color:#f0fffa;text-shadow:none!important}.emerald-content .roma-kicker{color:#58e2b4}.emerald-content .roma-kicker:before{background:#2de4a7}.emerald-content input:focus{outline-color:#20d59e}.emerald-content button:hover{filter:brightness(1.12)}
 @media(max-width:1150px){.emerald-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.emerald-material-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:820px){.emerald-workspace{grid-template-columns:1fr}.emerald-sidebar{position:relative;height:auto;padding:13px}.emerald-sidebar-brand{padding:6px 6px 12px}.emerald-sidebar-label,.emerald-sidebar-bottom{display:none}.emerald-menu{display:flex;overflow-x:auto;gap:6px;padding-bottom:4px}.emerald-menu-item{white-space:nowrap;width:auto;padding:10px 13px}.emerald-content{padding:22px 14px 40px}.emerald-overview-grid{grid-template-columns:1fr}.emerald-hero-art{width:35%}}@media(max-width:550px){.emerald-kpis{grid-template-columns:1fr 1fr;gap:8px}.emerald-kpi{padding:12px;gap:8px}.emerald-kpi-icon{width:30px;height:30px;flex-basis:30px;font-size:17px}.emerald-kpi strong{font-size:24px}.emerald-kpi small{font-size:9px}.emerald-hero-art{display:none}.emerald-hero-copy{padding:24px}.emerald-material-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.emerald-status-grid{grid-template-columns:1fr 1fr}.emerald-toolbar-actions{width:100%}.emerald-user{max-width:180px}}
 
+
+/* ============================================================
+   ROMA WMS · EMERALD SIGNATURE — DESIGN SYSTEM 3.0
+   Camada exclusivamente visual. Nao modifica regras de negocio.
+   ============================================================ */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
+.roma-shell:has(.emerald-workspace){padding:0!important;background:#030d12!important;font-family:'DM Sans',sans-serif!important;color:#eaf8f4!important}
+.roma-shell:has(.emerald-workspace)>.hud-topline,.roma-shell:has(.emerald-workspace)>.roma-header,.roma-shell:has(.emerald-workspace)>.hud-rail{display:none!important}
+.roma-shell:has(.emerald-workspace)>.roma-dashboard{max-width:none!important;margin:0!important}
+.emerald-workspace{--signature:#45f1c0;--muted:#86a7a7;--line:rgba(148,239,217,.14);--surface:#091e25;grid-template-columns:254px minmax(0,1fr)!important;background:#041218!important;min-height:100vh!important;letter-spacing:0!important}
+.emerald-workspace *{box-sizing:border-box}
+.emerald-sidebar{z-index:10;background:linear-gradient(165deg,#0a2128 0%,#06151c 45%,#031015 100%)!important;border-right:1px solid rgba(120,249,211,.18)!important;padding:33px 17px!important;box-shadow:12px 0 60px rgba(0,0,0,.19),inset -1px 0 rgba(255,255,255,.04)}
+.emerald-sidebar:before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,#7affd6,#14a989,transparent);box-shadow:0 0 28px #23f2ac80}
+.emerald-sidebar-brand{margin-bottom:16px!important;padding:4px 11px 30px!important;border-bottom:1px solid var(--line)}
+.emerald-symbol{background:linear-gradient(135deg,#b4ffe5,#31bda1 58%,#0b665d)!important;color:#05201e!important;border:1px solid #9effdf!important;box-shadow:0 0 0 5px #4be9bb0c,0 0 34px #45f1c035,inset 0 2px 3px #fff8!important;border-radius:13px!important}
+.emerald-sidebar-brand strong{font-family:'Manrope',sans-serif!important;font-size:26px!important;letter-spacing:4px!important;font-weight:800!important}
+.emerald-sidebar-brand small{letter-spacing:2.4px!important;color:#83aaa9!important}
+.emerald-sidebar-label{color:#5d9996!important;font-size:10px!important;letter-spacing:2.7px!important;margin-bottom:20px!important}
+.emerald-menu{gap:9px!important}
+.emerald-menu-item{font-family:'DM Sans',sans-serif!important;font-size:13px!important;letter-spacing:.2px!important;border:1px solid transparent!important;border-radius:12px!important;padding:15px 14px!important;color:#a6c4c2!important;transition:background .25s,border .25s,transform .25s,box-shadow .25s!important}
+.emerald-menu-item span{font-size:20px!important;color:#74bfb2!important}
+.emerald-menu-item:hover{background:#153d3d!important;border-color:#2c7569!important;transform:translateX(3px)}
+.emerald-menu-item.is-active{background:linear-gradient(105deg,#105d52,#15ad87 76%,#1bcd9e)!important;border-color:#5bffce!important;color:white!important;box-shadow:0 9px 26px #02d4a42e,inset 0 1px 0 #d0ffec7a,0 0 0 3px #4debb612!important}
+.emerald-menu-item.is-active span{color:white!important}
+.emerald-sidebar-bottom{border-top:1px solid var(--line);padding-top:24px!important;color:#a6d8c9!important}
+.emerald-content{position:relative;overflow:hidden;background:radial-gradient(ellipse at 94% 4%,#0c3934 0%,transparent 33%),radial-gradient(ellipse at 10% 90%,#0a262b 0%,transparent 42%),#041218!important;padding:39px clamp(20px,3.4vw,57px) 85px!important}
+.emerald-content:before{content:'';pointer-events:none;position:absolute;inset:0;opacity:.19;background-image:linear-gradient(#5dd8b310 1px,transparent 1px),linear-gradient(90deg,#5dd8b310 1px,transparent 1px);background-size:52px 52px;mask-image:linear-gradient(black,transparent 75%)}
+.emerald-content:after{content:'';pointer-events:none;position:absolute;width:460px;height:460px;top:-270px;right:-150px;border:1px solid #6cffe325;border-radius:50%;box-shadow:0 0 0 50px #51e6b909,0 0 0 110px #51e6b906,0 0 90px #31c9a91a}
+.emerald-content>*{position:relative;z-index:1}
+.emerald-toolbar{margin-bottom:29px!important;padding-bottom:23px!important;border-bottom:1px solid var(--line)!important}
+.emerald-eyebrow{color:#61dfb9!important;letter-spacing:3px!important;font-size:10px!important}
+.emerald-toolbar h1{font-family:'Manrope',sans-serif!important;font-weight:800!important;font-size:clamp(27px,3.1vw,43px)!important;letter-spacing:-1.9px!important;margin:8px 0!important;text-shadow:0 3px 30px #caffea15!important}
+.emerald-toolbar p{color:#8eafaf!important;font-size:13px!important}
+.emerald-toolbar-actions button{background:linear-gradient(145deg,#14333a,#0b242a)!important;border:1px solid #3c6a66!important;border-radius:11px!important;color:#e7fff5!important;box-shadow:inset 0 1px #ffffff13,0 10px 26px #0003!important;min-height:43px!important}
+.emerald-toolbar-actions button:hover{border-color:#73fbd3!important;box-shadow:0 0 25px #4cf6bb24!important}
+.emerald-overview{gap:22px!important}
+.emerald-hero{min-height:316px!important;border-radius:23px!important;border:1px solid #398a78!important;background:radial-gradient(ellipse at 80% 40%,#1265536c,transparent 46%),linear-gradient(118deg,#0c3032,#073029 58%,#082029)!important;box-shadow:0 26px 65px #0008,0 0 0 5px #52d9ad09,inset 0 1px 0 #e1fff04f,inset 0 -30px 70px #020f1899!important;isolation:isolate}
+.emerald-hero:before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(118deg,transparent 38%,#6affc50b 58%,transparent 71%),repeating-linear-gradient(125deg,transparent 0 55px,#a2ffe705 56px 57px)}
+.emerald-hero:after{content:'';position:absolute;left:4%;right:4%;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#7fffd8,#2eae90,transparent);box-shadow:0 0 28px #5bffd68c}
+.emerald-hero-copy{padding:46px 43px!important;max-width:610px!important}
+.emerald-hero-kicker{display:inline-flex;align-items:center;padding:8px 12px;border:1px solid #69f8c54d;border-radius:50px;background:#50ffd00b;color:#83ffda!important;font-size:10px!important;letter-spacing:2.2px!important}
+.emerald-hero h2{font-family:'Manrope',sans-serif!important;font-size:clamp(35px,4.2vw,61px)!important;font-weight:800!important;letter-spacing:-2.6px!important;line-height:1.1!important;margin:23px 0 17px!important;text-transform:none!important;text-shadow:0 6px 36px #0008!important}
+.emerald-hero h2 em{font-style:normal!important;background:linear-gradient(105deg,#d7fff0,#48f6bc 45%,#0dcda2);-webkit-background-clip:text;background-clip:text;color:transparent!important;filter:drop-shadow(0 0 13px #3af3ae30)}
+.emerald-hero p{font-family:'DM Sans',sans-serif!important;font-size:14px!important;line-height:1.8!important;color:#b3d2cc!important;max-width:450px}
+.emerald-hero-copy>button{margin-top:18px!important;padding:15px 22px!important;border-radius:11px!important;border:1px solid #8effda!important;background:linear-gradient(115deg,#63ffd2,#16b98d)!important;color:#05221c!important;font-family:'DM Sans',sans-serif!important;font-weight:800!important;box-shadow:0 9px 30px #08d6a65e,inset 0 2px #fff8!important;transition:transform .2s,box-shadow .2s!important}
+.emerald-hero-copy>button:hover{transform:translateY(-3px)!important;box-shadow:0 15px 40px #1df5b77a!important}
+.emerald-hero-art{filter:drop-shadow(-25px 0 35px #0007)!important}
+.emerald-fabric{border-left:2px solid #6affca!important;box-shadow:-12px 0 30px #13e6ae27,inset 12px 0 20px #0006!important}
+.emerald-kpis{gap:16px!important}
+.emerald-kpi{position:relative;overflow:hidden;min-height:123px!important;background:linear-gradient(145deg,#123239,#091e27 78%)!important;border:1px solid #37635d!important;border-radius:17px!important;box-shadow:0 17px 34px #0005,inset 0 1px #d4ffed1e!important;transition:transform .25s,border-color .25s,box-shadow .25s!important}
+.emerald-kpi:after{content:'';position:absolute;left:18px;right:18px;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#4ef2b3,transparent);box-shadow:0 0 18px #3ce9aa8c}
+.emerald-kpi:hover{transform:translateY(-5px);border-color:#7efbd0!important;box-shadow:0 23px 46px #0008,0 0 28px #42e9b21c!important}
+.emerald-kpi-icon{background:linear-gradient(145deg,#19574c,#0b332f)!important;border:1px solid #3e927e!important;border-radius:13px!important;color:#79ffce!important;box-shadow:inset 0 1px #ffffff2a,0 0 23px #27dba81d!important}
+.emerald-kpi small{color:#81b3ad!important;letter-spacing:1.5px!important}
+.emerald-kpi strong{font-family:'Manrope',sans-serif!important;font-weight:800!important;font-size:clamp(24px,2.4vw,36px)!important;letter-spacing:-1px!important;color:#f2fffa!important}
+.emerald-kpi span{color:#8caeaa!important;font-size:11px!important}
+.emerald-widget{background:linear-gradient(150deg,#112e35,#071c24 80%)!important;border:1px solid #2c5b55!important;border-radius:19px!important;box-shadow:0 19px 48px #0005,inset 0 1px #e3fff01c!important;padding:26px!important}
+.emerald-widget-head{border-bottom:1px solid #ffffff13;padding-bottom:17px!important}
+.emerald-widget-head small{color:#62d9b0!important;letter-spacing:2px!important}
+.emerald-widget-head h3{font-family:'Manrope',sans-serif!important;font-weight:800!important;font-size:20px!important;letter-spacing:-.6px!important}
+.emerald-widget-head button{background:#123a37!important;border:1px solid #397e6e!important;color:#9bffe0!important;border-radius:9px!important;padding:9px 14px!important}
+.emerald-material-grid{gap:13px!important}
+.emerald-material-card{min-height:146px!important;border-radius:13px!important;border:1px solid #5a9484!important;box-shadow:inset 0 0 28px #0009,0 11px 24px #0005!important;transition:transform .25s,border-color .25s,box-shadow .25s!important}
+.emerald-material-card:hover{transform:translateY(-5px) scale(1.015);border-color:#8effd8!important;box-shadow:0 18px 36px #0009,0 0 20px #6fffc42a!important}
+.emerald-material-card span{padding:16px 11px!important;font-family:'DM Sans',sans-serif!important;font-size:12px!important;letter-spacing:.2px!important}
+.emerald-caption{color:#88aaa5!important}
+.emerald-content .roma-panel{border:1px solid #3a7769!important;background:linear-gradient(145deg,#102e34,#071d25)!important;border-radius:18px!important;box-shadow:0 20px 50px #0007,inset 0 1px #d5ffe81c!important}
+.emerald-content .roma-panel h2{font-family:'Manrope',sans-serif!important;font-weight:800!important;letter-spacing:-1px!important}
+.emerald-content input,.emerald-content select{border-radius:9px!important}
+.emerald-content button:focus-visible,.emerald-sidebar button:focus-visible{outline:2px solid #a2ffe2!important;outline-offset:3px!important}
+@media(max-width:1150px){.emerald-workspace{grid-template-columns:220px minmax(0,1fr)!important}.emerald-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.emerald-material-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:820px){.emerald-workspace{grid-template-columns:1fr!important}.emerald-sidebar{position:relative!important;height:auto!important;padding:15px!important}.emerald-sidebar-brand{padding:3px 8px 13px!important;margin-bottom:12px!important}.emerald-content{padding:23px 16px 60px!important}.emerald-hero{min-height:290px!important}.emerald-hero-copy{padding:32px 25px!important}.emerald-hero-art{opacity:.35!important}.emerald-overview-grid{grid-template-columns:1fr!important}}
+@media(max-width:520px){.emerald-kpis{grid-template-columns:1fr 1fr!important;gap:9px!important}.emerald-kpi{padding:12px!important;min-height:104px!important;gap:8px!important}.emerald-kpi-icon{width:32px!important;height:32px!important;flex-basis:32px!important;font-size:17px!important}.emerald-kpi strong{font-size:24px!important}.emerald-material-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.emerald-hero h2{font-size:36px!important}.emerald-toolbar-actions{flex-wrap:wrap!important}}
+@media(prefers-reduced-motion:reduce){.emerald-workspace *{transition:none!important;animation:none!important}}
+
       `}</style>
-      <div className="hud-topline"><span>◉ ROMA // INDUSTRIAL INTELLIGENCE</span><span>WMS · V2.0</span></div>
+      <div className="hud-topline"><span>◉ ROMA // INDUSTRIAL INTELLIGENCE</span><span>WMS · SIGNATURE 3.0</span></div>
       <header className="roma-header">
         <div className="roma-header-inner">
           <div aria-label="Roma Dublados"><div className="roma-brand">ROMA</div><div className="roma-brand-sub">DUBLADOS</div></div>
@@ -510,7 +585,7 @@ export default function Home() {
                   <button type="button" key={id} className={`emerald-menu-item ${aba === id ? "is-active" : ""}`} onClick={() => setAba(id)} aria-current={aba === id ? "page" : undefined}><span aria-hidden="true">{icon}</span>{label}</button>
                 ))}
               </nav>
-              <div className="emerald-sidebar-bottom"><span className="emerald-live-dot"/> SISTEMA CONECTADO <small>ROMA WMS · EMERALD TECH</small></div>
+              <div className="emerald-sidebar-bottom"><span className="emerald-live-dot"/> SISTEMA CONECTADO <small>ROMA WMS · EMERALD SIGNATURE</small></div>
             </aside>
             <div className="emerald-content">
               <div className="emerald-toolbar"><div><div className="emerald-eyebrow">ROMA DUBLADOS / INTELIGÊNCIA DE ESTOQUE</div><h1>{aba === "painel" ? "Painel operacional" : ({estoque:"Estoque de matérias-primas",materiais:"Catálogo de materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado"})[aba]}</h1><p>Gestão de almoxarifado · dados integrados ao Supabase</p></div><div className="emerald-toolbar-actions"><button type="button" onClick={() => setRecarregar(n => n + 1)} disabled={carregando} className="emerald-refresh">{carregando ? "Atualizando…" : "↻ Atualizar dados"}</button><div className="emerald-user"><span className="emerald-avatar">●</span><div><strong>Operador conectado</strong><small>{sessao.user.email}</small></div></div><button type="button" onClick={sair} className="emerald-logout">Sair</button></div></div>
