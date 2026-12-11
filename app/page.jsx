@@ -180,6 +180,7 @@ function ComprasEntregas() {
   const [alterado,setAlterado]=useState(false);
   const [historico,setHistorico]=useState(false);
   const [filtro,setFiltro]=useState("");
+  const [subaba,setSubaba]=useState("programacoes");
   const [versaoAtual,setVersaoAtual]=useState(0);
   async function carregar(){
     if(!supabase)return;
@@ -203,11 +204,28 @@ function ComprasEntregas() {
     atualizar(a=>[...a,{...grupoVazio(),fornecedor,itens:Array.from({length:n},compraVazia)}]);
     setFornecedor("");
   }
+  function registrarParcial(g,it){
+    const match=String(it.quantidade||"").trim().match(/^([0-9]+(?:[.,][0-9]+)?)\s*(.*)$/);
+    if(!match){setMensagem("Informe primeiro uma quantidade numérica (ex.: 2000 M).");return}
+    const total=Number(match[1].replace(",","."));
+    const digitado=window.prompt(`Quantidade efetivamente recebida de ${it.produto} (total programado: ${it.quantidade}):`);
+    if(digitado===null)return;
+    const recebido=Number(digitado.replace(",","."));
+    if(!Number.isFinite(recebido)||recebido<=0||recebido>=total){setMensagem("Para recebimento parcial, informe valor maior que zero e menor que o programado.");return}
+    const unidade=match[2].trim();
+    const formatar=n=>`${Number(n.toFixed(3)).toLocaleString("pt-BR",{maximumFractionDigits:3,useGrouping:false})}${unidade?" "+unidade:""}`;
+    const data=new Date().toISOString();
+    atualizar(a=>a.map(x=>x.id!==g.id?x:{...x,itens:x.itens.flatMap(y=>y.id!==it.id?[y]:[
+      {...y,id:compraVazia().id,quantidade:formatar(recebido),status:"Recebido sem ocorrência",recebidoEm:data,recebimentoParcial:true},
+      {...y,quantidade:formatar(total-recebido),status:"A receber",recebidoEm:null,observacao:[y.observacao,`Recebimento parcial de ${formatar(recebido)} registrado em ${new Date(data).toLocaleString("pt-BR")}`].filter(Boolean).join(" | ")}
+    ])}));
+    setMensagem("Recebimento parcial preparado. Clique em Salvar alterações para registrar.");
+  }
   async function salvar(){
     if(!supabase)return;
     setOcupado(true);setMensagem("");
     try{
-      const {data,error}=await supabase.rpc("roma_compras_salvar",{p_conteudo:{grupos},p_versao_base:versaoAtual});
+      const {data,error}=await supabase.rpc("roma_compras_salvar",{p_conteudo:{grupos:grupos.map(g=>({...g,itens:g.itens.map(it=>it.status==="Recebido sem ocorrência"?{...it,recebidoEm:it.recebidoEm||new Date().toISOString()}:it)}))},p_versao_base:versaoAtual});
       if(error)throw error;
       await carregar();setMensagem(`Versão ${data} salva no Supabase.`);
     }catch(e){setMensagem("Erro ao salvar: "+e.message)}
@@ -227,18 +245,23 @@ function ComprasEntregas() {
   const cell={padding:5,border:"1px solid #34505e",verticalAlign:"middle"};
   const th={...cell,background:"#1d3843",color:"#c4e6e5",fontSize:12,position:"sticky",top:0,zIndex:1};
   const btn={background:"#164b4a",border:"1px solid #4eaa9e",borderRadius:5,color:"#d8fff4",padding:"9px 12px",cursor:"pointer"};
-  const visiveis=grupos.filter(g=>!filtro||[g.fornecedor,g.ordem,g.transportadora,...g.itens.map(i=>i.produto)].join(" ").toLowerCase().includes(filtro.toLowerCase()));
+  const ehRecebido=it=>it.status==="Recebido sem ocorrência";
+  const visiveis=grupos.map(g=>({...g,itens:g.itens.filter(it=>(subaba==="recebimentos"?ehRecebido(it):!ehRecebido(it))&&(!filtro||[g.fornecedor,g.ordem,g.transportadora,it.produto,it.nf,it.status].join(" ").toLowerCase().includes(filtro.toLowerCase())))})).filter(g=>g.itens.length);
   return <section className="minimal-panel" style={{overflow:"hidden"}}>
     <div className="minimal-panel-head"><div><h2>Controle de compras e entregas</h2><p>Planilha por fornecedor · edição manual · salvamento com versões no Supabase.</p></div><button type="button" onClick={carregar} disabled={ocupado||alterado}>Atualizar</button></div>
+    <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap"}}>
+      <button type="button" style={{...btn,background:subaba==="programacoes"?"#28786f":"#17343e"}} onClick={()=>setSubaba("programacoes")}>Programações ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status!=="Recebido sem ocorrência").length,0)})</button>
+      <button type="button" style={{...btn,background:subaba==="recebimentos"?"#28786f":"#17343e"}} onClick={()=>setSubaba("recebimentos")}>Histórico de recebimentos ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)})</button>
+    </div>
     <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"end",marginBottom:18}}>
-      <label>Fornecedor (digite)<input style={input} value={fornecedor} onChange={e=>setFornecedor(e.target.value)} placeholder="Ex.: ROMPLAS"/></label>
-      <label>Quantos modelos?<input style={{...input,width:100,minWidth:80}} type="number" min="1" max="100" value={qtd} onChange={e=>setQtd(e.target.value)}/></label>
-      <button type="button" style={btn} onClick={adicionar} disabled={ocupado}>+ Criar bloco</button>
-      <button type="button" style={btn} disabled={ocupado} onClick={()=>{
+      {subaba==="programacoes"&&<label>Fornecedor (digite)<input style={input} value={fornecedor} onChange={e=>setFornecedor(e.target.value)} placeholder="Ex.: ROMPLAS"/></label>}
+      {subaba==="programacoes"&&<label>Quantos modelos?<input style={{...input,width:100,minWidth:80}} type="number" min="1" max="100" value={qtd} onChange={e=>setQtd(e.target.value)}/></label>}
+      {subaba==="programacoes"&&<button type="button" style={btn} onClick={adicionar} disabled={ocupado}>+ Criar bloco</button>}
+      {subaba==="programacoes"&&<button type="button" style={btn} disabled={ocupado} onClick={()=>{
         if(!window.confirm("Importar a programação original do PDF para TESTE? Os blocos serão adicionados sem apagar os existentes. Clique em Salvar alterações para gravar no Supabase."))return;
         atualizar(a=>[...a,...importarProgramacaoOriginal()]);
         setMensagem("Programação do PDF adicionada para teste. Revise os campos e clique em Salvar alterações.");
-      }}>Importar programação do PDF (teste)</button>
+      }}>Importar programação do PDF (teste)</button>}
       <button type="button" style={btn} onClick={salvar} disabled={ocupado||!alterado}>Salvar alterações</button>
       <button type="button" style={btn} onClick={()=>setHistorico(!historico)}>Histórico ({versoes.length})</button>
       <input style={{...input,maxWidth:220}} placeholder="Pesquisar produto / fornecedor" value={filtro} onChange={e=>setFiltro(e.target.value)}/>
@@ -255,7 +278,7 @@ function ComprasEntregas() {
     <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto"}}>
       <table style={{width:"100%",minWidth:1450,borderCollapse:"collapse",tableLayout:"fixed"}}>
         <colgroup><col style={{width:235}}/><col style={{width:125}}/><col style={{width:150}}/><col style={{width:145}}/><col style={{width:135}}/><col style={{width:160}}/><col style={{width:115}}/><col style={{width:180}}/><col style={{width:260}}/><col style={{width:90}}/></colgroup>
-        <thead><tr>{["PRODUTO","QUANTIDADE","FORNECEDOR","PREVISÃO DE ENTREGA","ORDEM DE COMPRA","TRANSPORTADORA","Nº NF","STATUS","OBSERVAÇÃO","AÇÕES"].map(x=><th key={x} style={th}>{x}</th>)}</tr></thead>
+        <thead><tr>{["PRODUTO","QUANTIDADE","FORNECEDOR","PREVISÃO DE ENTREGA","ORDEM DE COMPRA","TRANSPORTADORA","Nº NF","STATUS","OBSERVAÇÃO",subaba==="recebimentos"?"RECEBIDO EM":"AÇÕES"].map(x=><th key={x} style={th}>{x}</th>)}</tr></thead>
         <tbody>{visiveis.map(g=>g.itens.map((it,i)=><tr key={it.id}>
           <td style={cell}><input style={input} value={it.produto} onChange={e=>alterarItem(g.id,it.id,"produto",e.target.value)} placeholder="Modelo / produto"/></td>
           <td style={cell}><input style={input} value={it.quantidade} onChange={e=>alterarItem(g.id,it.id,"quantidade",e.target.value)} placeholder="Ex.: 500 M"/></td>
@@ -268,14 +291,14 @@ function ComprasEntregas() {
           <td style={cell}><input style={input} value={it.nf} onChange={e=>alterarItem(g.id,it.id,"nf",e.target.value)} placeholder="NF"/></td>
           <td style={cell}><select style={input} value={it.status} onChange={e=>alterarItem(g.id,it.id,"status",e.target.value)}>{["A receber","Recebido sem ocorrência","Divergência","Em atraso"].map(x=><option key={x}>{x}</option>)}</select></td>
           <td style={cell}><input style={input} value={it.observacao} onChange={e=>alterarItem(g.id,it.id,"observacao",e.target.value)} placeholder="Observação"/></td>
-          <td style={cell}><button type="button" style={{...btn,padding:5}} title="Remover modelo" onClick={()=>atualizar(a=>a.map(x=>x.id===g.id?{...x,itens:x.itens.filter(y=>y.id!==it.id)}:x).filter(x=>x.itens.length))}>−</button>
-          {i===0&&<button type="button" style={{...btn,padding:5,marginLeft:4}} title="Adicionar modelo neste fornecedor" onClick={()=>atualizar(a=>a.map(x=>x.id===g.id?{...x,itens:[...x.itens,compraVazia()]}:x))}>+</button>}</td>
+          <td style={cell}>{subaba==="recebimentos"?<span style={{fontSize:12}}>{it.recebidoEm?new Date(it.recebidoEm).toLocaleString("pt-BR"):"Data não registrada"}</span>:<><button type="button" style={{...btn,padding:5}} title="Remover modelo" onClick={()=>atualizar(a=>a.map(x=>x.id===g.id?{...x,itens:x.itens.filter(y=>y.id!==it.id)}:x).filter(x=>x.itens.length))}>−</button>
+          {i===0&&<button type="button" style={{...btn,padding:5,marginLeft:4}} title="Adicionar modelo neste fornecedor" onClick={()=>atualizar(a=>a.map(x=>x.id===g.id?{...x,itens:[...x.itens,compraVazia()]}:x))}>+</button>}{<button type="button" style={{...btn,padding:5,marginLeft:4}} title="Registrar recebimento parcial" onClick={()=>registrarParcial(g,it)}>Parcial</button>}</></td>
         </tr>))}
-        {!visiveis.length&&<tr><td colSpan={10} style={{...cell,padding:20,textAlign:"center"}}>Nenhuma programação cadastrada. Digite um fornecedor, informe os modelos e crie o primeiro bloco.</td></tr>}
+        {!visiveis.length&&<tr><td colSpan={10} style={{...cell,padding:20,textAlign:"center"}}>{subaba==="recebimentos"?"Nenhum produto recebido registrado.":"Nenhuma programação pendente. Crie um bloco ou importe a programação de teste."}</td></tr>}
         </tbody>
       </table>
     </div>
-    <p style={{fontSize:12,color:"#a7c4c9",marginTop:12}}>Os campos são preenchidos manualmente. O fornecedor e os dados compartilhados aparecem em células agrupadas; cada modelo mantém sua própria linha. Salvar cria uma versão completa e recuperável.</p>
+    <p style={{fontSize:12,color:"#a7c4c9",marginTop:12}}>Ao salvar, os itens marcados como Recebido sem ocorrência aparecem no Histórico de recebimentos. Recebimentos parciais mantêm o saldo pendente em Programações. Nada é movimentado no estoque oficial. O Histórico de versões continua disponível.</p>
   </section>;
 }
 
