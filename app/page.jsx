@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -199,6 +199,8 @@ export default function Home() {
   const [sucessoMov, setSucessoMov] = useState("");
   const [enviandoMov, setEnviandoMov] = useState(false);
   const [confirmarMov, setConfirmarMov] = useState(false);
+  const operacaoPendenteMov = useRef(null);
+  const bloqueioEnvioMov = useRef(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -310,9 +312,26 @@ export default function Home() {
     return () => { ativo = false; };
   }, [sessao?.user?.id, materialMov, quantidadeMov, tipoMov, recarregar]);
 
+  // Endereçamento existente: combina vínculos cadastrados e posições com saldo.
+  const candidatosDestinoMov = useMemo(() => {
+    const mat = materiais.find(m => String(m.id) === String(materialMov));
+    if (!mat) return [];
+    const codigosVinculados = new Set(vinculos.filter(v => v.codigo_material === mat.codigo && !/rejeitad|descartad|inativ/i.test(String(v.situacao ?? ""))).map(v => String(v.codigo_endereco)));
+    const enderecosComSaldo = new Set(saldos.filter(s => String(s.material_id) === String(materialMov) && Number(s.quantidade) > 0).map(s => String(s.endereco_id)));
+    return enderecos.filter(e => e.ativo !== false && !String(e.codigo).startsWith("VIRTUAL-") && (codigosVinculados.has(String(e.codigo)) || enderecosComSaldo.has(String(e.id)))).sort((a,b) => String(a.codigo).localeCompare(String(b.codigo),"pt-BR"));
+  }, [materiais, materialMov, vinculos, saldos, enderecos]);
+  useEffect(() => {
+    if (tipoMov === "SAIDA" || !materialMov) return;
+    const ids = candidatosDestinoMov.map(e => String(e.id));
+    // Nunca inventar destino: só preencher quando há exatamente uma posição.
+    setDestinoMov(atual => ids.includes(String(atual)) ? atual : ids.length === 1 ? ids[0] : "");
+  }, [tipoMov, materialMov, candidatosDestinoMov]);
+  const saldoDestinoMov = saldos.filter(s => String(s.material_id) === String(materialMov) && String(s.endereco_id) === String(destinoMov)).reduce((n,s) => n+Number(s.quantidade||0),0);
+  const qtdPreviewMov = Number(String(quantidadeMov).trim().replace(",","."));
+  function alterarMovimentacao() { setConfirmarMov(false); operacaoPendenteMov.current = null; setSucessoMov(""); }
   async function registrarMovimentacao(event) {
     event.preventDefault();
-    if (enviandoMov) return;
+    if (bloqueioEnvioMov.current || enviandoMov) return;
     setErroMov(""); setSucessoMov("");
     const q = Number(String(quantidadeMov).trim().replace(",", "."));
     if (!materialMov || !Number.isFinite(q) || q <= 0) {
@@ -328,16 +347,19 @@ export default function Home() {
       setErroMov("Saldo insuficiente no endereço de origem."); return;
     }
     if (!confirmarMov) { setConfirmarMov(true); return; }
+    bloqueioEnvioMov.current = true;
     setEnviandoMov(true);
-    // Mesmo ID em repetição evita duplicar uma operação no servidor.
-    const id = crypto.randomUUID();
+    // Reutilizar o mesmo ID após falha de rede evita repetir a operação no servidor.
+    const id = operacaoPendenteMov.current || crypto.randomUUID();
+    operacaoPendenteMov.current = id;
     const {data,error} = await supabase.rpc("roma6_movimentar", {
       p_id:id, p_tipo:tipoMov, p_material_id:materialMov,
       p_quantidade:q, p_origem_endereco_id:origem,
       p_destino_endereco_id:destino, p_observacao:obsMov.trim() || null
     });
-    setEnviandoMov(false); setConfirmarMov(false);
-    if (error) { setErroMov("Movimentação não confirmada: " + error.message); return; }
+    setEnviandoMov(false); bloqueioEnvioMov.current = false;
+    if (error) { setErroMov("Não foi possível confirmar o resultado. Verifique o histórico antes de tentar novamente: " + error.message); return; }
+    operacaoPendenteMov.current = null; setConfirmarMov(false);
     setSucessoMov(`Movimentação ${data?.status === "ja_registrada" ? "já registrada" : "registrada"} com sucesso. ID: ${id}`);
     setQuantidadeMov(""); setObsMov(""); setRecarregar(n => n + 1);
   }
@@ -874,7 +896,7 @@ export default function Home() {
                 <p style={{color:"#a7cbd8"}}>Uma operação atualiza o saldo do material e da gaiola no Supabase. Operações reais: confira antes de confirmar.</p>
                 <form onSubmit={registrarMovimentacao} style={{display:"grid",gap:14,maxWidth:780,marginTop:18}}>
                   <label>Tipo de operação
-                    <select style={fieldStyle} value={tipoMov} onChange={e=>{setTipoMov(e.target.value);setOrigemMov("");setDestinoMov("");setConfirmarMov(false);}}>
+                    <select style={fieldStyle} value={tipoMov} onChange={e=>{setTipoMov(e.target.value);setOrigemMov("");setDestinoMov("");alterarMovimentacao();}}>
                       <option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option><option value="TRANSFERENCIA">Transferência entre gaiolas</option>
                     </select>
                   </label>
@@ -887,7 +909,7 @@ export default function Home() {
                       value={buscaMaterialMov}
                       onChange={e=>setBuscaMaterialMov(e.target.value)}
                     />
-                    <select style={fieldStyle} value={materialMov} onChange={e=>{setMaterialMov(e.target.value);setOrigemMov("");setDestinoMov("");setConfirmarMov(false);}} required>
+                    <select style={fieldStyle} value={materialMov} onChange={e=>{setMaterialMov(e.target.value);setOrigemMov("");setDestinoMov("");alterarMovimentacao();}} required>
                       <option value="">Selecione um material</option>
                       {materiais.filter(m => {
                         return correspondeMaterial(m, buscaMaterialMov) || String(m.id) === String(materialMov);
@@ -897,22 +919,27 @@ export default function Home() {
                   </label>
                   {materialMov && <p style={{color:"#86efac"}}>Saldo geral: {quantidadeComUnidade(totalPorMaterial.get(materialMov) ?? 0,materialMov,materialById.get(materialMov))}</p>}
                   <label>Quantidade {materialMov ? `(${nomeUnidade(materialMov) ?? "unidade não cadastrada"})` : ""}
-                    <input style={fieldStyle} type="text" inputMode="decimal" placeholder="Ex.: 120,5" value={quantidadeMov} onChange={e=>{setQuantidadeMov(e.target.value);setConfirmarMov(false);}} required />
+                    <input style={fieldStyle} type="text" inputMode="decimal" placeholder="Ex.: 120,5" value={quantidadeMov} onChange={e=>{setQuantidadeMov(e.target.value);alterarMovimentacao();}} required />
                   </label>
                   {tipoMov !== "ENTRADA" && <label>Gaiola / endereço de origem
-                    <select style={fieldStyle} value={origemMov} onChange={e=>{setOrigemMov(e.target.value);setConfirmarMov(false);}} required>
+                    <select style={fieldStyle} value={origemMov} onChange={e=>{setOrigemMov(e.target.value);alterarMovimentacao();}} required>
                       <option value="">Selecione a origem</option>
                       {sugestoesMov.map((o,i)=><option key={o.endereco_id} value={o.endereco_id}>{i===0 ? "★ Sugestão: " : ""}{o.codigo} — {quantidadeComUnidade(o.saldo,materialMov,materialById.get(materialMov))}{o.atende_sozinha ? " (atende)" : ""}</option>)}
                     </select>
                   </label>}
                   {tipoMov !== "SAIDA" && <label>Gaiola / endereço de destino
-                    <select style={fieldStyle} value={destinoMov} onChange={e=>{setDestinoMov(e.target.value);setConfirmarMov(false);}} required>
+                    <select style={fieldStyle} value={destinoMov} onChange={e=>{setDestinoMov(e.target.value);alterarMovimentacao();}} required>
                       <option value="">Selecione o destino</option>
-                      {enderecos.filter(e=>e.ativo && !String(e.codigo).startsWith("VIRTUAL-")).map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}
+                      {candidatosDestinoMov.length > 0 && <optgroup label="Endereços vinculados ao material">{candidatosDestinoMov.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao} · saldo {quantidadeComUnidade(saldos.filter(s=>String(s.material_id)===String(materialMov)&&String(s.endereco_id)===String(e.id)).reduce((a,s)=>a+Number(s.quantidade||0),0),materialMov,materialById.get(materialMov))}</option>)}</optgroup>}
+                      <optgroup label="Outros endereços (alteração manual)">{enderecos.filter(e=>e.ativo !== false && !String(e.codigo).startsWith("VIRTUAL-") && !candidatosDestinoMov.some(c=>String(c.id)===String(e.id))).map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}</optgroup>
                     </select>
                   </label>}
+                  {tipoMov !== "SAIDA" && materialMov && <div style={{padding:12,border:"1px solid #356f77",borderRadius:8,background:"#112d36",color:"#c9f4ed"}}>
+                    {candidatosDestinoMov.length === 1 ? "✓ Endereço cadastrado identificado automaticamente." : candidatosDestinoMov.length > 1 ? `O material está vinculado a ${candidatosDestinoMov.length} endereços. Escolha o destino correto.` : "Nenhum endereço existente vinculado ao material. Escolha manualmente um destino cadastrado; não será criado endereço provisório automaticamente."}
+                    {destinoMov && <div style={{marginTop:8}}>Saldo atual no destino: <strong>{quantidadeComUnidade(saldoDestinoMov,materialMov,materialById.get(materialMov))}</strong>{tipoMov === "ENTRADA" && Number.isFinite(qtdPreviewMov) && qtdPreviewMov > 0 && <> · Saldo previsto: <strong>{quantidadeComUnidade(saldoDestinoMov+qtdPreviewMov,materialMov,materialById.get(materialMov))}</strong></>}</div>}
+                  </div>}
                   <label>Observação (opcional)
-                    <input style={fieldStyle} value={obsMov} onChange={e=>setObsMov(e.target.value)} placeholder="Requisição, fornecedor, motivo..." />
+                    <input style={fieldStyle} value={obsMov} onChange={e=>{setObsMov(e.target.value);alterarMovimentacao();}} placeholder="Requisição, fornecedor, motivo..." />
                   </label>
                   {erroMov && <p role="alert" style={{color:"#fca5a5"}}>{erroMov}</p>}
                   {sucessoMov && <p role="status" style={{color:"#86efac"}}>{sucessoMov}</p>}
