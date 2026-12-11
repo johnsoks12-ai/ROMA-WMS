@@ -191,6 +191,9 @@ export default function Home() {
   const [buscaMaterialMov, setBuscaMaterialMov] = useState("");
   const [origemMov, setOrigemMov] = useState("");
   const [destinoMov, setDestinoMov] = useState("");
+  const [alterarDestinoManual, setAlterarDestinoManual] = useState(false);
+  const [corredorDestinoMov, setCorredorDestinoMov] = useState("");
+  const [ladoDestinoMov, setLadoDestinoMov] = useState("");
   const [quantidadeMov, setQuantidadeMov] = useState("");
   const [obsMov, setObsMov] = useState("");
   const [sugestoesMov, setSugestoesMov] = useState([]);
@@ -324,8 +327,26 @@ export default function Home() {
     if (tipoMov === "SAIDA" || !materialMov) return;
     const ids = candidatosDestinoMov.map(e => String(e.id));
     // Nunca inventar destino: só preencher quando há exatamente uma posição.
+    if (alterarDestinoManual) return;
     setDestinoMov(atual => ids.includes(String(atual)) ? atual : ids.length === 1 ? ids[0] : "");
-  }, [tipoMov, materialMov, candidatosDestinoMov]);
+  }, [tipoMov, materialMov, candidatosDestinoMov, alterarDestinoManual]);
+  // Os filtros são derivados dos endereços REAIS; nenhum corredor, lado ou gaiola é inventado.
+  const enderecosFisicosMov = useMemo(() => enderecos.filter(e => e.ativo !== false && !String(e.codigo||"").startsWith("VIRTUAL-")).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"pt-BR")),[enderecos]);
+  const partesEnderecoMov = e => String(e.codigo||"").toUpperCase().split("-").filter(Boolean);
+  const corredorEnderecoMov = e => partesEnderecoMov(e)[0] || "SEM CORREDOR";
+  const ladoEnderecoMov = e => {
+    const partes = partesEnderecoMov(e);
+    const achado = partes.find(x=>x==="D"||x==="E"||x==="DIREITO"||x==="ESQUERDO");
+    return achado === "D" || achado === "DIREITO" ? "Direito" : achado === "E" || achado === "ESQUERDO" ? "Esquerdo" : "Sem lado identificado";
+  };
+  const corredoresDestinoMov = [...new Set(enderecosFisicosMov.map(corredorEnderecoMov))];
+  const ladosDestinoMov = [...new Set(enderecosFisicosMov.filter(e=>corredorEnderecoMov(e)===corredorDestinoMov).map(ladoEnderecoMov))];
+  const posicoesDestinoMov = enderecosFisicosMov.filter(e=>corredorEnderecoMov(e)===corredorDestinoMov && ladoEnderecoMov(e)===ladoDestinoMov);
+  useEffect(()=>{
+    if(!alterarDestinoManual || !destinoMov)return;
+    const e=enderecosFisicosMov.find(x=>String(x.id)===String(destinoMov));
+    if(e){setCorredorDestinoMov(corredorEnderecoMov(e));setLadoDestinoMov(ladoEnderecoMov(e));}
+  },[destinoMov,alterarDestinoManual,enderecosFisicosMov]);
   const saldoDestinoMov = saldos.filter(s => String(s.material_id) === String(materialMov) && String(s.endereco_id) === String(destinoMov)).reduce((n,s) => n+Number(s.quantidade||0),0);
   const qtdPreviewMov = Number(String(quantidadeMov).trim().replace(",","."));
   function alterarMovimentacao() { setConfirmarMov(false); operacaoPendenteMov.current = null; setSucessoMov(""); }
@@ -896,7 +917,7 @@ export default function Home() {
                 <p style={{color:"#a7cbd8"}}>Uma operação atualiza o saldo do material e da gaiola no Supabase. Operações reais: confira antes de confirmar.</p>
                 <form onSubmit={registrarMovimentacao} style={{display:"grid",gap:14,maxWidth:780,marginTop:18}}>
                   <label>Tipo de operação
-                    <select style={fieldStyle} value={tipoMov} onChange={e=>{setTipoMov(e.target.value);setOrigemMov("");setDestinoMov("");alterarMovimentacao();}}>
+                    <select style={fieldStyle} value={tipoMov} onChange={e=>{setTipoMov(e.target.value);setOrigemMov("");setDestinoMov("");setAlterarDestinoManual(false);setCorredorDestinoMov("");setLadoDestinoMov("");alterarMovimentacao();}}>
                       <option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option><option value="TRANSFERENCIA">Transferência entre gaiolas</option>
                     </select>
                   </label>
@@ -909,7 +930,7 @@ export default function Home() {
                       value={buscaMaterialMov}
                       onChange={e=>setBuscaMaterialMov(e.target.value)}
                     />
-                    <select style={fieldStyle} value={materialMov} onChange={e=>{setMaterialMov(e.target.value);setOrigemMov("");setDestinoMov("");alterarMovimentacao();}} required>
+                    <select style={fieldStyle} value={materialMov} onChange={e=>{setMaterialMov(e.target.value);setOrigemMov("");setDestinoMov("");setAlterarDestinoManual(false);setCorredorDestinoMov("");setLadoDestinoMov("");alterarMovimentacao();}} required>
                       <option value="">Selecione um material</option>
                       {materiais.filter(m => {
                         return correspondeMaterial(m, buscaMaterialMov) || String(m.id) === String(materialMov);
@@ -927,8 +948,38 @@ export default function Home() {
                       {sugestoesMov.map((o,i)=><option key={o.endereco_id} value={o.endereco_id}>{i===0 ? "★ Sugestão: " : ""}{o.codigo} — {quantidadeComUnidade(o.saldo,materialMov,materialById.get(materialMov))}{o.atende_sozinha ? " (atende)" : ""}</option>)}
                     </select>
                   </label>}
+                  {tipoMov !== "SAIDA" && materialMov && <div style={{display:"grid",gap:8}}>
+                    <button type="button" onClick={()=>{setAlterarDestinoManual(true);setDestinoMov("");alterarMovimentacao();}}
+                      style={{padding:"11px 14px",background:"#203c45",color:"#bff5ea",border:"1px solid #5abeb3",borderRadius:8,textAlign:"left",fontWeight:650}}>
+                      ↪ Alterar gaiola / endereço de destino
+                    </button>
+                    {alterarDestinoManual && <div style={{color:"#a9d6d1",fontSize:13}}>
+                      Selecione corredor, lado e gaiola nos campos abaixo, ou utilize a lista completa. A entrada será registrada no endereço escolhido, sem retirar o material do endereço anterior. Após salvar, o novo saldo aparecerá também no Endereçamento.
+                    </div>}
+                  </div>}
+                  {tipoMov !== "SAIDA" && materialMov && alterarDestinoManual && <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,padding:12,border:"1px solid #356f77",borderRadius:9,background:"#142b35"}}>
+                    <label>1. Corredor / área
+                      <select style={fieldStyle} value={corredorDestinoMov} onChange={e=>{setCorredorDestinoMov(e.target.value);setLadoDestinoMov("");setDestinoMov("");alterarMovimentacao();}}>
+                        <option value="">Selecione o corredor</option>
+                        {corredoresDestinoMov.map(c=><option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </label>
+                    <label>2. Lado
+                      <select style={fieldStyle} value={ladoDestinoMov} disabled={!corredorDestinoMov} onChange={e=>{setLadoDestinoMov(e.target.value);setDestinoMov("");alterarMovimentacao();}}>
+                        <option value="">Selecione o lado</option>
+                        {ladosDestinoMov.map(l=><option key={l} value={l}>{l}</option>)}
+                      </select>
+                    </label>
+                    <label>3. Gaiola / posição
+                      <select style={fieldStyle} value={posicoesDestinoMov.some(e=>String(e.id)===String(destinoMov))?destinoMov:""} disabled={!ladoDestinoMov} onChange={e=>{setDestinoMov(e.target.value);alterarMovimentacao();}}>
+                        <option value="">Selecione a posição</option>
+                        {posicoesDestinoMov.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao||"Posição cadastrada"}</option>)}
+                      </select>
+                    </label>
+                    <small style={{gridColumn:"1 / -1",color:"#a9d6d1"}}>O destino é escolhido entre endereços existentes. A entrada adiciona saldo somente à posição selecionada; a consulta de Endereçamento deve refletir o novo saldo após a confirmação.</small>
+                  </div>}
                   {tipoMov !== "SAIDA" && <label>Gaiola / endereço de destino
-                    <select style={fieldStyle} value={destinoMov} onChange={e=>{setDestinoMov(e.target.value);alterarMovimentacao();}} required>
+                    <select style={fieldStyle} value={destinoMov} onChange={e=>{setDestinoMov(e.target.value);setAlterarDestinoManual(true);alterarMovimentacao();}} required>
                       <option value="">Selecione o destino</option>
                       {candidatosDestinoMov.length > 0 && <optgroup label="Endereços vinculados ao material">{candidatosDestinoMov.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao} · saldo {quantidadeComUnidade(saldos.filter(s=>String(s.material_id)===String(materialMov)&&String(s.endereco_id)===String(e.id)).reduce((a,s)=>a+Number(s.quantidade||0),0),materialMov,materialById.get(materialMov))}</option>)}</optgroup>}
                       <optgroup label="Outros endereços (alteração manual)">{enderecos.filter(e=>e.ativo !== false && !String(e.codigo).startsWith("VIRTUAL-") && !candidatosDestinoMov.some(c=>String(c.id)===String(e.id))).map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}</optgroup>
