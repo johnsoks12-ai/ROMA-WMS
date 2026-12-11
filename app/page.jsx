@@ -157,6 +157,114 @@ function InventarioPorEndereco({ materiais, enderecos, sessao }) {
   </section>;
 }
 
+
+const compraVazia = () => ({id:globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`, produto:"",quantidade:"",nf:"",status:"A receber",observacao:""});
+const grupoVazio = () => ({id:globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,fornecedor:"",previsao:"",ordem:"",transportadora:"",itens:[compraVazia()]});
+const copiarCompras = x => JSON.parse(JSON.stringify(x));
+function ComprasEntregas() {
+  const [grupos,setGrupos]=useState([]);
+  const [versoes,setVersoes]=useState([]);
+  const [qtd,setQtd]=useState("3");
+  const [fornecedor,setFornecedor]=useState("");
+  const [ocupado,setOcupado]=useState(false);
+  const [mensagem,setMensagem]=useState("");
+  const [alterado,setAlterado]=useState(false);
+  const [historico,setHistorico]=useState(false);
+  const [filtro,setFiltro]=useState("");
+  const [versaoAtual,setVersaoAtual]=useState(0);
+  async function carregar(){
+    if(!supabase)return;
+    setOcupado(true);
+    try{
+      const {data,error}=await supabase.from("roma_compras_versoes").select("versao,conteudo,criado_em,criado_por").order("versao",{ascending:false}).limit(100);
+      if(error)throw error;
+      const lista=data||[];
+      setVersoes(lista);setVersaoAtual(lista[0]?.versao||0);
+      setGrupos(copiarCompras(lista[0]?.conteudo?.grupos||[]));setAlterado(false);
+    }catch(e){setMensagem("Não foi possível carregar as compras: "+e.message)}
+    finally{setOcupado(false)}
+  }
+  useEffect(()=>{carregar()},[]);
+  const atualizar=(fn)=>{setGrupos(prev=>fn(copiarCompras(prev)));setAlterado(true);setMensagem("")};
+  const alterarGrupo=(id,chave,valor)=>atualizar(a=>a.map(g=>g.id===id?{...g,[chave]:valor}:g));
+  const alterarItem=(gid,iid,chave,valor)=>atualizar(a=>a.map(g=>g.id===gid?{...g,itens:g.itens.map(it=>it.id===iid?{...it,[chave]:valor}:it)}:g));
+  function adicionar(){
+    const n=Number(qtd);
+    if(!Number.isInteger(n)||n<1||n>100){setMensagem("Informe de 1 a 100 modelos.");return}
+    atualizar(a=>[...a,{...grupoVazio(),fornecedor,itens:Array.from({length:n},compraVazia)}]);
+    setFornecedor("");
+  }
+  async function salvar(){
+    if(!supabase)return;
+    setOcupado(true);setMensagem("");
+    try{
+      const {data,error}=await supabase.rpc("roma_compras_salvar",{p_conteudo:{grupos},p_versao_base:versaoAtual});
+      if(error)throw error;
+      await carregar();setMensagem(`Versão ${data} salva no Supabase.`);
+    }catch(e){setMensagem("Erro ao salvar: "+e.message)}
+    finally{setOcupado(false)}
+  }
+  async function restaurar(v){
+    if(!window.confirm(`Restaurar a versão ${v.versao}? A restauração será salva como uma NOVA versão, sem apagar o histórico.`))return;
+    setOcupado(true);setMensagem("");
+    try{
+      const {data,error}=await supabase.rpc("roma_compras_salvar",{p_conteudo:v.conteudo,p_versao_base:versaoAtual});
+      if(error)throw error;
+      await carregar();setMensagem(`Versão ${v.versao} restaurada como versão ${data}.`);
+    }catch(e){setMensagem("Erro ao restaurar: "+e.message)}
+    finally{setOcupado(false)}
+  }
+  const input={width:"100%",minWidth:100,padding:"9px 8px",border:"1px solid #355463",borderRadius:4,background:"#142a36",color:"#e8f6f7",fontSize:13,boxSizing:"border-box"};
+  const cell={padding:5,border:"1px solid #34505e",verticalAlign:"middle"};
+  const th={...cell,background:"#1d3843",color:"#c4e6e5",fontSize:12,position:"sticky",top:0,zIndex:1};
+  const btn={background:"#164b4a",border:"1px solid #4eaa9e",borderRadius:5,color:"#d8fff4",padding:"9px 12px",cursor:"pointer"};
+  const visiveis=grupos.filter(g=>!filtro||[g.fornecedor,g.ordem,g.transportadora,...g.itens.map(i=>i.produto)].join(" ").toLowerCase().includes(filtro.toLowerCase()));
+  return <section className="minimal-panel" style={{overflow:"hidden"}}>
+    <div className="minimal-panel-head"><div><h2>Controle de compras e entregas</h2><p>Planilha por fornecedor · edição manual · salvamento com versões no Supabase.</p></div><button type="button" onClick={carregar} disabled={ocupado||alterado}>Atualizar</button></div>
+    <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"end",marginBottom:18}}>
+      <label>Fornecedor (digite)<input style={input} value={fornecedor} onChange={e=>setFornecedor(e.target.value)} placeholder="Ex.: ROMPLAS"/></label>
+      <label>Quantos modelos?<input style={{...input,width:100,minWidth:80}} type="number" min="1" max="100" value={qtd} onChange={e=>setQtd(e.target.value)}/></label>
+      <button type="button" style={btn} onClick={adicionar} disabled={ocupado}>+ Criar bloco</button>
+      <button type="button" style={btn} onClick={salvar} disabled={ocupado||!alterado}>Salvar alterações</button>
+      <button type="button" style={btn} onClick={()=>setHistorico(!historico)}>Histórico ({versoes.length})</button>
+      <input style={{...input,maxWidth:220}} placeholder="Pesquisar produto / fornecedor" value={filtro} onChange={e=>setFiltro(e.target.value)}/>
+    </div>
+    <p style={{color:alterado?"#f9d47d":"#89d5c5",fontSize:13}}>{alterado?"Alterações ainda não salvas.":"Versão atual: "+versaoAtual}{ocupado?" · Processando...":""}</p>
+    {mensagem&&<p role="status" style={{color:"#f9d47d"}}>{mensagem}</p>}
+    {historico&&<div style={{background:"#102832",border:"1px solid #355463",padding:12,marginBottom:16}}>
+      <strong>Versões salvas</strong><p style={{fontSize:12}}>Restaurar cria uma nova versão; nenhuma versão anterior é apagada.</p>
+      <div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{versoes.map(v=><div key={v.versao} style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"center",borderBottom:"1px solid #34505e",padding:6}}>
+        <span>Versão {v.versao} · {new Date(v.criado_em).toLocaleString("pt-BR")}</span>
+        <button type="button" style={btn} disabled={ocupado||alterado||v.versao===versaoAtual} onClick={()=>restaurar(v)}>Restaurar</button>
+      </div>)}</div>
+    </div>}
+    <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto"}}>
+      <table style={{width:"100%",minWidth:1450,borderCollapse:"collapse",tableLayout:"fixed"}}>
+        <colgroup><col style={{width:235}}/><col style={{width:125}}/><col style={{width:150}}/><col style={{width:145}}/><col style={{width:135}}/><col style={{width:160}}/><col style={{width:115}}/><col style={{width:180}}/><col style={{width:260}}/><col style={{width:90}}/></colgroup>
+        <thead><tr>{["PRODUTO","QUANTIDADE","FORNECEDOR","PREVISÃO DE ENTREGA","ORDEM DE COMPRA","TRANSPORTADORA","Nº NF","STATUS","OBSERVAÇÃO","AÇÕES"].map(x=><th key={x} style={th}>{x}</th>)}</tr></thead>
+        <tbody>{visiveis.map(g=>g.itens.map((it,i)=><tr key={it.id}>
+          <td style={cell}><input style={input} value={it.produto} onChange={e=>alterarItem(g.id,it.id,"produto",e.target.value)} placeholder="Modelo / produto"/></td>
+          <td style={cell}><input style={input} value={it.quantidade} onChange={e=>alterarItem(g.id,it.id,"quantidade",e.target.value)} placeholder="Ex.: 500 M"/></td>
+          {i===0&&<>
+            <td style={{...cell,background:"#17363e"}} rowSpan={g.itens.length}><input style={{...input,textAlign:"center",fontWeight:700}} value={g.fornecedor} onChange={e=>alterarGrupo(g.id,"fornecedor",e.target.value)} placeholder="Fornecedor"/></td>
+            <td style={cell} rowSpan={g.itens.length}><input style={input} value={g.previsao} onChange={e=>alterarGrupo(g.id,"previsao",e.target.value)} placeholder="Ex.: 10/12"/></td>
+            <td style={cell} rowSpan={g.itens.length}><input style={input} value={g.ordem} onChange={e=>alterarGrupo(g.id,"ordem",e.target.value)} placeholder="Ordem"/></td>
+            <td style={cell} rowSpan={g.itens.length}><input style={input} value={g.transportadora} onChange={e=>alterarGrupo(g.id,"transportadora",e.target.value)} placeholder="Transportadora"/></td>
+          </>}
+          <td style={cell}><input style={input} value={it.nf} onChange={e=>alterarItem(g.id,it.id,"nf",e.target.value)} placeholder="NF"/></td>
+          <td style={cell}><select style={input} value={it.status} onChange={e=>alterarItem(g.id,it.id,"status",e.target.value)}>{["A receber","Recebido sem ocorrência","Divergência","Em atraso"].map(x=><option key={x}>{x}</option>)}</select></td>
+          <td style={cell}><input style={input} value={it.observacao} onChange={e=>alterarItem(g.id,it.id,"observacao",e.target.value)} placeholder="Observação"/></td>
+          <td style={cell}><button type="button" style={{...btn,padding:5}} title="Remover modelo" onClick={()=>atualizar(a=>a.map(x=>x.id===g.id?{...x,itens:x.itens.filter(y=>y.id!==it.id)}:x).filter(x=>x.itens.length))}>−</button>
+          {i===0&&<button type="button" style={{...btn,padding:5,marginLeft:4}} title="Adicionar modelo neste fornecedor" onClick={()=>atualizar(a=>a.map(x=>x.id===g.id?{...x,itens:[...x.itens,compraVazia()]}:x))}>+</button>}</td>
+        </tr>))}
+        {!visiveis.length&&<tr><td colSpan={10} style={{...cell,padding:20,textAlign:"center"}}>Nenhuma programação cadastrada. Digite um fornecedor, informe os modelos e crie o primeiro bloco.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <p style={{fontSize:12,color:"#a7c4c9",marginTop:12}}>Os campos são preenchidos manualmente. O fornecedor e os dados compartilhados aparecem em células agrupadas; cada modelo mantém sua própria linha. Salvar cria uma versão completa e recuperável.</p>
+  </section>;
+}
+
 export default function Home() {
   const [sessao, setSessao] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -827,7 +935,7 @@ export default function Home() {
               <div className="emerald-sidebar-brand command-brand minimal-brand">ROMA <span>WMS</span><small>GESTÃO DE ALMOXARIFADO</small></div>
               <div className="emerald-sidebar-label"><span className="signature-label-line"/> CENTRAL OPERACIONAL</div>
               <nav className="emerald-menu" aria-label="Seções do almoxarifado">
-                {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"],["inventario","☷","Inventário"]].map(([id,icon,label]) => (
+                {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"],["inventario","☷","Inventário"],["compras","▦","Compras e Entregas"]].map(([id,icon,label]) => (
                   <button type="button" key={id} className={`emerald-menu-item ${aba === id ? "is-active" : ""}`} onClick={() => setAba(id)} aria-current={aba === id ? "page" : undefined}><span aria-hidden="true">{icon}</span>{label}</button>
                 ))}
               </nav>
@@ -835,9 +943,10 @@ export default function Home() {
             </aside>
             <div className="emerald-content">
               <div className="minimal-top">
-                <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
+                <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário",compras:"Compras e Entregas"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
                 <div className="minimal-tools"><span className="minimal-connected">● Conectado</span><button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
               </div>
+              {aba === "compras" && <ComprasEntregas />}
               {aba === "painel" && <div className="minimal-home">
                 <div className="minimal-cards">
                   {[["Materiais",materiais.length,"Itens cadastrados"],["Endereços",enderecos.length,"Locais mapeados"],["Posições de estoque",saldos.length,"Registros de saldo"],["Abaixo do mínimo",resumoGerencial.abaixo_minimo,"Materiais em alerta"]].map(([label,value,detail])=><div className="minimal-card" key={label}><small>{label}</small><strong>{Number(value).toLocaleString("pt-BR")}</strong><em>{detail}</em></div>)}
