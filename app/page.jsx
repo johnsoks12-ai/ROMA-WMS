@@ -181,6 +181,7 @@ function ComprasEntregas() {
   const [historico,setHistorico]=useState(false);
   const [filtro,setFiltro]=useState("");
   const [subaba,setSubaba]=useState("programacoes");
+  const [filtroStatus,setFiltroStatus]=useState("todos");
   const [versaoAtual,setVersaoAtual]=useState(0);
   async function carregar(){
     if(!supabase)return;
@@ -246,13 +247,18 @@ function ComprasEntregas() {
   const th={...cell,background:"#1d3843",color:"#c4e6e5",fontSize:12,position:"sticky",top:0,zIndex:1};
   const btn={background:"#164b4a",border:"1px solid #4eaa9e",borderRadius:5,color:"#d8fff4",padding:"9px 12px",cursor:"pointer"};
   const ehRecebido=it=>it.status==="Recebido sem ocorrência";
-  const visiveis=grupos.map(g=>({...g,itens:g.itens.filter(it=>(subaba==="recebimentos"?ehRecebido(it):!ehRecebido(it))&&(!filtro||[g.fornecedor,g.ordem,g.transportadora,it.produto,it.nf,it.status].join(" ").toLowerCase().includes(filtro.toLowerCase())))})).filter(g=>g.itens.length);
+  const pendentes=grupos.flatMap(g=>g.itens).filter(it=>!ehRecebido(it));
+  const contagemStatus={todos:pendentes.length,"Em atraso":pendentes.filter(it=>it.status==="Em atraso").length,"Divergência":pendentes.filter(it=>it.status==="Divergência").length,"A receber":pendentes.filter(it=>it.status==="A receber").length};
+  const visiveis=grupos.map(g=>({...g,itens:g.itens.filter(it=>(subaba==="recebimentos"?ehRecebido(it):!ehRecebido(it))&&(subaba!=="programacoes"||filtroStatus==="todos"||it.status===filtroStatus)&&(!filtro||[g.fornecedor,g.ordem,g.transportadora,g.previsao,it.produto,it.nf,it.status,it.observacao].join(" ").toLowerCase().includes(filtro.toLowerCase())))})).filter(g=>g.itens.length);
   return <section className="minimal-panel" style={{overflow:"hidden"}}>
     <div className="minimal-panel-head"><div><h2>Controle de compras e entregas</h2><p>Planilha por fornecedor · edição manual · salvamento com versões no Supabase.</p></div><button type="button" onClick={carregar} disabled={ocupado||alterado}>Atualizar</button></div>
     <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap"}}>
       <button type="button" style={{...btn,background:subaba==="programacoes"?"#28786f":"#17343e"}} onClick={()=>setSubaba("programacoes")}>Programações ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status!=="Recebido sem ocorrência").length,0)})</button>
       <button type="button" style={{...btn,background:subaba==="recebimentos"?"#28786f":"#17343e"}} onClick={()=>setSubaba("recebimentos")}>Histórico de recebimentos ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)})</button>
     </div>
+    {subaba==="programacoes"&&<div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>
+      {[["todos","Todos os pendentes"],["Em atraso","Em atraso"],["Divergência","Divergência"],["A receber","A receber"]].map(([valor,rotulo])=><button key={valor} type="button" aria-pressed={filtroStatus===valor} onClick={()=>setFiltroStatus(valor)} style={{...btn,background:filtroStatus===valor?"#28786f":"#17343e",borderColor:filtroStatus===valor?"#8ce1d0":"#355463",fontWeight:filtroStatus===valor?700:400}}>{rotulo} ({contagemStatus[valor]})</button>)}
+    </div>}
     <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"end",marginBottom:18}}>
       {subaba==="programacoes"&&<label>Fornecedor (digite)<input style={input} value={fornecedor} onChange={e=>setFornecedor(e.target.value)} placeholder="Ex.: ROMPLAS"/></label>}
       {subaba==="programacoes"&&<label>Quantos modelos?<input style={{...input,width:100,minWidth:80}} type="number" min="1" max="100" value={qtd} onChange={e=>setQtd(e.target.value)}/></label>}
@@ -292,9 +298,9 @@ function ComprasEntregas() {
           <td style={cell}><select style={input} value={it.status} onChange={e=>alterarItem(g.id,it.id,"status",e.target.value)}>{["A receber","Recebido sem ocorrência","Divergência","Em atraso"].map(x=><option key={x}>{x}</option>)}</select></td>
           <td style={cell}><input style={input} value={it.observacao} onChange={e=>alterarItem(g.id,it.id,"observacao",e.target.value)} placeholder="Observação"/></td>
           <td style={cell}>{subaba==="recebimentos"?<span style={{fontSize:12}}>{it.recebidoEm?new Date(it.recebidoEm).toLocaleString("pt-BR"):"Data não registrada"}</span>:<><button type="button" style={{...btn,padding:5}} title="Remover modelo" onClick={()=>atualizar(a=>a.map(x=>x.id===g.id?{...x,itens:x.itens.filter(y=>y.id!==it.id)}:x).filter(x=>x.itens.length))}>−</button>
-          {i===0&&<button type="button" style={{...btn,padding:5,marginLeft:4}} title="Adicionar modelo neste fornecedor" onClick={()=>atualizar(a=>a.map(x=>x.id===g.id?{...x,itens:[...x.itens,compraVazia()]}:x))}>+</button>}{<button type="button" style={{...btn,padding:5,marginLeft:4}} title="Registrar recebimento parcial" onClick={()=>registrarParcial(g,it)}>Parcial</button>}</></td>
+          {i===0&&<button type="button" style={{...btn,padding:5,marginLeft:4}} title="Adicionar modelo neste fornecedor" onClick={()=>atualizar(a=>a.map(x=>x.id===g.id?{...x,itens:[...x.itens,compraVazia()]}:x))}>+</button>}{<button type="button" style={{...btn,padding:5,marginLeft:4}} title="Registrar recebimento parcial" onClick={()=>registrarParcial(g,it)}>Parcial</button>}</>}</td>
         </tr>))}
-        {!visiveis.length&&<tr><td colSpan={10} style={{...cell,padding:20,textAlign:"center"}}>{subaba==="recebimentos"?"Nenhum produto recebido registrado.":"Nenhuma programação pendente. Crie um bloco ou importe a programação de teste."}</td></tr>}
+        {!visiveis.length&&<tr><td colSpan={10} style={{...cell,padding:20,textAlign:"center"}}>{subaba==="recebimentos"?"Nenhum produto recebido registrado.":"Nenhuma programação encontrada para os filtros selecionados."}</td></tr>}
         </tbody>
       </table>
     </div>
