@@ -31,6 +31,90 @@ async function fetchAll(table, columns, orderColumn) {
   }
 }
 
+
+function InventarioPorEndereco({ materiais, enderecos, sessao }) {
+  const [inventarios,setInventarios]=useState([]);
+  const [inventarioId,setInventarioId]=useState("");
+  const [enderecoId,setEnderecoId]=useState("");
+  const [linhas,setLinhas]=useState([]);
+  const [concluidos,setConcluidos]=useState([]);
+  const [quantidades,setQuantidades]=useState({});
+  const [observacoes,setObservacoes]=useState({});
+  const [extra,setExtra]=useState({material_id:"",quantidade:"",observacao:""});
+  const [busca,setBusca]=useState("");
+  const [filtro,setFiltro]=useState("todos");
+  const [cego,setCego]=useState(true);
+  const [ocupado,setOcupado]=useState(false);
+  const [mensagem,setMensagem]=useState("");
+  const [erro,setErro]=useState("");
+  const [revisao,setRevisao]=useState(false);
+  const [historico,setHistorico]=useState([]);
+  const [mostrarHistorico,setMostrarHistorico]=useState(false);
+  const [segundas,setSegundas]=useState({});
+  const [segundaAberta,setSegundaAberta]=useState(false);
+  const ativo=inventarios.find(i=>String(i.id)===String(inventarioId));
+  const aberto=ativo?.status==="aberto";
+  const mapaMateriais=useMemo(()=>new Map(materiais.map(m=>[String(m.id),m])),[materiais]);
+  const mapaEnderecos=useMemo(()=>new Map(enderecos.map(e=>[String(e.id),e])),[enderecos]);
+  const nomeMaterial=id=>{const m=mapaMateriais.get(String(id));return m?`${m.codigo||""} — ${m.descricao||"Material"}${m.variante?" · "+m.variante:""}`:"Material não identificado";};
+  const enderecosOrdenados=useMemo(()=>enderecos.filter(e=>e.ativo!==false&&!String(e.codigo||"").startsWith("VIRTUAL-")).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"pt-BR",{numeric:true})),[enderecos]);
+  const local=mapaEnderecos.get(String(enderecoId));
+  const itens=linhas.filter(x=>String(x.endereco_id)===String(enderecoId));
+  const previstos=itens.filter(x=>x.tipo==="esperado");
+  const adicionais=itens.filter(x=>x.tipo==="extra");
+  const concluido=concluidos.some(x=>String(x.endereco_id)===String(enderecoId));
+  const diferencas=linhas.filter(x=>x.quantidade_contada!==null&&x.quantidade_contada!==undefined&&(x.tipo==="extra"||Number(x.quantidade_contada)!==Number(x.quantidade_snapshot)));
+  const numeroValido=x=>String(x??"").trim()!==""&&Number.isFinite(Number(x))&&Number(x)>=0;
+  const formatarErro=e=>e?.message||"Falha ao executar operação";
+  async function executar(fn){setOcupado(true);setErro("");setMensagem("");try{await fn();}catch(e){setErro(formatarErro(e));}finally{setOcupado(false);}}
+  async function carregarInventarios(){if(!supabase)return;const {data,error}=await supabase.from("roma_inventarios").select("id,nome,status,criado_em").order("criado_em",{ascending:false}).limit(50);if(error)throw error;setInventarios(data||[]);}
+  async function carregar(id){if(!id){setLinhas([]);setConcluidos([]);return;}const [a,b]=await Promise.all([supabase.from("roma_inventario_itens").select("*").eq("inventario_id",id).order("criado_em"),supabase.from("roma_inventario_enderecos").select("*").eq("inventario_id",id)]);if(a.error)throw a.error;if(b.error)throw b.error;setLinhas(a.data||[]);setConcluidos((b.data||[]).filter(x=>x.concluido_em));const q={},o={};(a.data||[]).forEach(x=>{if(x.quantidade_contada!==null)q[x.id]=String(x.quantidade_contada);o[x.id]=x.observacao||"";});setQuantidades(q);setObservacoes(o);}
+  async function carregarHistorico(){if(!inventarioId)return;const {data,error}=await supabase.from("roma_inventario_auditoria").select("*").eq("inventario_id",inventarioId).order("criado_em",{ascending:false}).limit(150);if(error)throw error;setHistorico(data||[]);}
+  useEffect(()=>{if(sessao?.user?.id)carregarInventarios().catch(e=>setErro(formatarErro(e)));},[sessao?.user?.id]);
+  useEffect(()=>{carregar(inventarioId).catch(e=>setErro(formatarErro(e)));},[inventarioId]);
+  async function criar(){await executar(async()=>{const nome=`Inventário ${new Date().toLocaleDateString("pt-BR")}`;const {data,error}=await supabase.rpc("roma_inventario_abrir",{p_nome:nome});if(error)throw error;await carregarInventarios();setInventarioId(data);setEnderecoId("");setMensagem("Inventário iniciado. Saldos de referência registrados.");});}
+  async function salvar(item){if(!numeroValido(quantidades[item.id])){setErro("Informe uma quantidade válida, inclusive zero.");return;}await executar(async()=>{const {error}=await supabase.from("roma_inventario_itens").update({quantidade_contada:Number(quantidades[item.id]),observacao:observacoes[item.id]||null,contado_por:sessao.user.id,contado_em:new Date().toISOString()}).eq("id",item.id).eq("inventario_id",inventarioId);if(error)throw error;await carregar(inventarioId);setMensagem("Contagem salva. Você pode voltar e corrigir enquanto o endereço estiver aberto.");});}
+  async function adicionar(){if(!extra.material_id||!numeroValido(extra.quantidade)){setErro("Escolha o material e informe a quantidade.");return;}if(itens.some(x=>String(x.material_id)===String(extra.material_id))){setErro("Este material já está listado nesta gaiola. Edite a quantidade existente para evitar duplicidade.");return;}await executar(async()=>{const {error}=await supabase.from("roma_inventario_itens").insert({inventario_id:inventarioId,endereco_id:enderecoId,material_id:extra.material_id,tipo:"extra",quantidade_snapshot:0,quantidade_contada:Number(extra.quantidade),observacao:extra.observacao||null,contado_por:sessao.user.id,contado_em:new Date().toISOString()});if(error)throw error;setExtra({material_id:"",quantidade:"",observacao:""});setBusca("");await carregar(inventarioId);setMensagem("Material adicional registrado. Você pode adicionar outros.");});}
+  async function removerExtra(item){if(!window.confirm("Remover este material adicional? O histórico ficará registrado."))return;await executar(async()=>{const {error}=await supabase.from("roma_inventario_itens").delete().eq("id",item.id).eq("inventario_id",inventarioId).eq("tipo","extra");if(error)throw error;await carregar(inventarioId);setMensagem("Item removido da contagem; alteração registrada na auditoria.");});}
+  async function concluir(){if(previstos.some(x=>x.quantidade_contada===null||x.quantidade_contada===undefined)){setErro("Existem materiais previstos ainda não conferidos.");return;}await executar(async()=>{const {error}=await supabase.from("roma_inventario_enderecos").upsert({inventario_id:inventarioId,endereco_id:enderecoId,concluido_em:new Date().toISOString(),concluido_por:sessao.user.id},{onConflict:"inventario_id,endereco_id"});if(error)throw error;await carregar(inventarioId);setMensagem("Gaiola concluída. É possível reabri-la depois.");});}
+  async function reabrir(){await executar(async()=>{const {error}=await supabase.from("roma_inventario_enderecos").delete().eq("inventario_id",inventarioId).eq("endereco_id",enderecoId);if(error)throw error;await carregar(inventarioId);setMensagem("Gaiola reaberta para correções.");});}
+  async function zerar(){if(!window.confirm("Zerar TODAS as contagens desta gaiola e recomeçar? Os registros anteriores continuarão no histórico."))return;await executar(async()=>{const {error}=await supabase.rpc("roma_inventario_zerar_endereco",{p_inventario:inventarioId,p_endereco:enderecoId});if(error)throw error;await carregar(inventarioId);setMensagem("Contagens zeradas (campos novamente pendentes). Histórico preservado.");});}
+  async function restaurar(item){if(!window.confirm("Restaurar a quantidade anterior deste material?"))return;await executar(async()=>{const {data,error}=await supabase.rpc("roma_inventario_restaurar_item",{p_item:item.id});if(error)throw error;await carregar(inventarioId);setMensagem(data===null?"Não havia valor anterior para restaurar.":"Quantidade anterior restaurada e registrada.");});}
+  async function salvarSegunda(item){if(!numeroValido(segundas[item.id])){setErro("Informe uma quantidade válida para a segunda contagem.");return;}await executar(async()=>{const {error}=await supabase.from("roma_inventario_recontagens").insert({inventario_id:inventarioId,item_id:item.id,quantidade:Number(segundas[item.id]),contado_por:sessao.user.id});if(error)throw error;setSegundas(p=>({...p,[item.id]:""}));setMensagem("Segunda contagem registrada separadamente, sem substituir a primeira.");});}
+  function exportarCsv(){const rows=[["Endereço","Material","Tipo","Saldo na abertura","Quantidade contada","Diferença","Observação","Data da contagem"],...linhas.map(x=>[mapaEnderecos.get(String(x.endereco_id))?.codigo||"",nomeMaterial(x.material_id),x.tipo,x.quantidade_snapshot,x.quantidade_contada??"",x.quantidade_contada===null?"":Number(x.quantidade_contada)-Number(x.quantidade_snapshot),x.observacao||"",x.contado_em||""])];const csv="\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="ROMA_WMS_Inventario_"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(u);}
+  const status=e=>{if(concluidos.some(x=>String(x.endereco_id)===String(e.id)))return "concluido";if(linhas.some(x=>String(x.endereco_id)===String(e.id)&&(x.quantidade_contada!==null&&x.quantidade_contada!==undefined)))return "andamento";return "pendente";};
+  const enderecosVisiveis=enderecosOrdenados.filter(e=>filtro==="todos"||status(e)===filtro);
+  const proximo=enderecosOrdenados.find(e=>status(e)!=="concluido"&&String(e.id)!==String(enderecoId));
+  const materiaisEncontraveis=materiais.filter(m=>!itens.some(x=>String(x.material_id)===String(m.id))&&`${m.codigo||""} ${m.descricao||""} ${m.variante||""}`.toLowerCase().includes(busca.toLowerCase())).slice(0,100);
+  return <section className="roma-inventory">
+    <div className="minimal-panel"><div className="minimal-panel-head"><div><h2>Inventário por endereço</h2><p>Contagem por gaiola, com correções auditadas. O estoque oficial não é alterado.</p></div><button type="button" disabled={ocupado||!supabase} onClick={criar}>+ Novo inventário</button></div>
+      <label>Inventário ativo</label><select value={inventarioId} onChange={e=>{setInventarioId(e.target.value);setEnderecoId("");}}><option value="">Selecione</option>{inventarios.map(i=><option key={i.id} value={i.id}>{i.nome} · {i.status}</option>)}</select>
+      {mensagem&&<p className="inventory-success" role="status">{mensagem}</p>}{erro&&<p className="inventory-error" role="alert">{erro}</p>}
+    </div>
+    {inventarioId&&<>
+      <div className="minimal-cards inventory-metrics"><div><small>Gaiolas concluídas</small><strong>{concluidos.length}/{enderecosOrdenados.length}</strong></div><div><small>Materiais contados</small><strong>{linhas.filter(x=>x.quantidade_contada!==null).length}/{linhas.length}</strong></div><div><small>Divergências</small><strong>{diferencas.length}</strong></div></div>
+      <div className="minimal-panel"><div className="minimal-panel-head"><h2>Contagem física</h2><label className="inventory-inline"><input type="checkbox" checked={cego} onChange={e=>setCego(e.target.checked)}/> Contagem cega</label></div>
+        <label>Filtrar endereços</label><select value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option><option value="pendente">Pendentes</option><option value="andamento">Em andamento</option><option value="concluido">Concluídos</option></select>
+        <label>Gaiola / endereço</label><select value={enderecoId} onChange={e=>setEnderecoId(e.target.value)}><option value="">Selecione o endereço</option>{enderecosVisiveis.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao||e.area||""} ({status(e)})</option>)}</select>
+        {local&&<><p className="inventory-subtitle"><strong>{local.codigo}</strong> · {local.descricao||""} · {concluido?"CONCLUÍDO":status(local)==="andamento"?"EM ANDAMENTO":"PENDENTE"}</p>
+          {!previstos.length&&<p>Não havia materiais previstos aqui no início. Confira o local e adicione os encontrados, se houver.</p>}
+          {previstos.map(item=><div className="inventory-item" key={item.id}><strong>{nomeMaterial(item.material_id)}</strong>{!cego&&<small>Saldo na abertura: {item.quantidade_snapshot}</small>}<label>Quantidade física</label><div className="inventory-inputrow"><input type="number" min="0" step="any" placeholder="Quantidade encontrada" value={quantidades[item.id]??""} disabled={!aberto||concluido||ocupado} onChange={e=>setQuantidades(p=>({...p,[item.id]:e.target.value}))}/><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>salvar(item)}>Salvar</button><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>setQuantidades(p=>({...p,[item.id]:"0"}))}>Não encontrado (0)</button></div><label>Observação</label><input value={observacoes[item.id]??""} disabled={!aberto||concluido||ocupado} onChange={e=>setObservacoes(p=>({...p,[item.id]:e.target.value}))} placeholder="Avaria, etiqueta, localização..."/>{item.quantidade_contada!==null&&<div className="inventory-actions"><small className="inventory-success">Salvo: {item.quantidade_contada}</small><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>restaurar(item)}>Restaurar anterior</button></div>}</div>)}
+          <div className="inventory-extra"><h3>Materiais adicionais encontrados</h3><p>Adicione quantos materiais inesperados forem necessários, um por vez.</p><input placeholder="Buscar por código ou nome" value={busca} onChange={e=>{setBusca(e.target.value);setExtra(p=>({...p,material_id:""}));}} disabled={!aberto||concluido}/><select value={extra.material_id} disabled={!aberto||concluido} onChange={e=>setExtra(p=>({...p,material_id:e.target.value}))}><option value="">Selecione o material</option>{materiaisEncontraveis.map(m=><option key={m.id} value={m.id}>{m.codigo} — {m.descricao}</option>)}</select><input type="number" min="0" step="any" placeholder="Quantidade encontrada" value={extra.quantidade} disabled={!aberto||concluido} onChange={e=>setExtra(p=>({...p,quantidade:e.target.value}))}/><input placeholder="Observação" value={extra.observacao} disabled={!aberto||concluido} onChange={e=>setExtra(p=>({...p,observacao:e.target.value}))}/><button type="button" disabled={!aberto||concluido||ocupado} onClick={adicionar}>+ Adicionar material</button></div>
+          {adicionais.map(item=><div className="inventory-item" key={item.id}><strong>{nomeMaterial(item.material_id)}</strong><small>Material adicional · {item.quantidade_contada} unidades</small><div className="inventory-actions"><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>{setQuantidades(p=>({...p,[item.id]:String(item.quantidade_contada??"")}));setObservacoes(p=>({...p,[item.id]:item.observacao||""}));}}>Preparar correção</button><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>removerExtra(item)}>Remover item</button></div><input type="number" min="0" step="any" disabled={!aberto||concluido||ocupado} value={quantidades[item.id]??""} onChange={e=>setQuantidades(p=>({...p,[item.id]:e.target.value}))}/><input placeholder="Observação" disabled={!aberto||concluido||ocupado} value={observacoes[item.id]??""} onChange={e=>setObservacoes(p=>({...p,[item.id]:e.target.value}))}/><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>salvar(item)}>Salvar correção</button></div>)}
+          <div className="inventory-actions">{concluido?<button type="button" disabled={!aberto||ocupado} onClick={reabrir}>Reabrir gaiola</button>:<button type="button" disabled={!aberto||ocupado} onClick={concluir}>Concluir gaiola</button>}<button type="button" disabled={!aberto||ocupado} onClick={zerar}>Zerar contagem da gaiola</button>{proximo&&<button type="button" onClick={()=>{setFiltro("todos");setEnderecoId(String(proximo.id));}}>Próxima gaiola →</button>}</div>
+          <p><small>Salvamento parcial: cada material salvo permanece no Supabase. A gaiola só é concluída ao clicar em “Concluir gaiola”.</small></p>
+        </>}
+      </div>
+      <div className="minimal-panel"><div className="minimal-panel-head"><h2>Revisão e histórico</h2><div className="inventory-actions"><button type="button" onClick={()=>setRevisao(v=>!v)}>{revisao?"Ocultar":"Ver divergências"}</button><button type="button" onClick={()=>executar(async()=>{await carregarHistorico();setMostrarHistorico(v=>!v);})}>Histórico</button></div></div>
+        {revisao&&<><p>Diferenças comparadas ao saldo da abertura. Movimentações posteriores exigem conciliação antes de aprovar ajustes.</p><div className="minimal-table-scroll"><table><thead><tr><th>Gaiola</th><th>Material</th><th>Inicial</th><th>Contado</th><th>Diferença</th><th>Recontagem</th></tr></thead><tbody>{diferencas.map(x=><tr key={x.id}><td>{mapaEnderecos.get(String(x.endereco_id))?.codigo}</td><td>{nomeMaterial(x.material_id)}</td><td>{x.quantidade_snapshot}</td><td>{x.quantidade_contada}</td><td>{Number(x.quantidade_contada)-Number(x.quantidade_snapshot)}</td><td><input aria-label="Segunda contagem" type="number" min="0" step="any" value={segundas[x.id]??""} onChange={e=>setSegundas(p=>({...p,[x.id]:e.target.value}))} disabled={!aberto||ocupado}/><button type="button" disabled={!aberto||ocupado} onClick={()=>salvarSegunda(x)}>Salvar 2ª</button></td></tr>)}{!diferencas.length&&<tr><td colSpan={6}>Nenhuma divergência registrada.</td></tr>}</tbody></table></div></>}
+        {mostrarHistorico&&<div className="minimal-table-scroll"><table><thead><tr><th>Data</th><th>Ação</th><th>Antes</th><th>Depois</th><th>Usuário</th></tr></thead><tbody>{historico.map(h=><tr key={h.id}><td>{new Date(h.criado_em).toLocaleString("pt-BR")}</td><td>{h.acao}</td><td>{h.valor_anterior??"—"}</td><td>{h.valor_novo??"—"}</td><td>{h.usuario_id?.slice(0,8)||"—"}</td></tr>)}</tbody></table></div>}
+        <div className="inventory-actions"><button type="button" onClick={exportarCsv}>Exportar Excel (CSV)</button><button type="button" onClick={()=>window.print()}>Salvar como PDF / Imprimir</button></div>
+        <p><small>O CSV abre no Excel. O PDF usa a função de impressão do navegador. Nenhuma destas ações altera o estoque.</small></p>
+      </div>
+    </>}
+  </section>;
+}
+
 export default function Home() {
   const [sessao, setSessao] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -631,6 +715,9 @@ export default function Home() {
 @media(max-width:1050px){.roma-shell .minimal-cards{grid-template-columns:repeat(2,1fr)}.roma-shell .minimal-grid{grid-template-columns:1fr}}
 @media(max-width:650px){.roma-shell .emerald-workspace{display:block!important}.roma-shell .emerald-sidebar{min-height:0!important;position:static!important;padding:14px!important;border-right:0!important;border-bottom:1px solid #22313e!important}.roma-shell .minimal-brand{padding:0 4px 10px!important}.roma-shell .emerald-menu{display:flex!important;overflow-x:auto!important;flex-wrap:nowrap!important}.roma-shell .emerald-menu-item{width:auto!important;white-space:nowrap!important;padding:10px!important}.roma-shell .emerald-content{padding:20px 16px 35px!important}.roma-shell .minimal-top{align-items:flex-start;flex-direction:column}.roma-shell .minimal-sectors,.roma-shell .minimal-shortcuts{grid-template-columns:repeat(2,1fr)}}
 
+
+.roma-inventory{display:grid;gap:16px}.roma-inventory .minimal-panel{padding:20px!important}.roma-inventory select,.roma-inventory input:not([type=checkbox]){width:100%;padding:11px 12px;border:1px solid #344955;background:#101d26;color:#e5f1f2;border-radius:8px;min-width:0}.roma-inventory label{display:block;color:#a9bec7;font-size:13px;margin:12px 0 6px}.roma-inventory .inventory-inline{display:flex;gap:7px;align-items:center;margin:0}.roma-inventory button{background:#25464a;color:#d6f5ee;border:1px solid #3d7776;padding:10px 13px;border-radius:7px;cursor:pointer}.roma-inventory button:disabled{opacity:.45;cursor:not-allowed}.roma-inventory .inventory-item{display:grid;gap:5px;border:1px solid #2c414d;border-radius:10px;padding:14px;margin:10px 0;background:#15232e}.roma-inventory .inventory-item small{color:#a8bfc6}.roma-inventory .inventory-inputrow{display:flex;gap:8px;flex-wrap:wrap}.roma-inventory .inventory-inputrow input{flex:1;min-width:140px}.roma-inventory .inventory-extra{display:grid;gap:8px;border-top:1px solid #31454c;margin-top:18px;padding-top:15px}.roma-inventory .inventory-extra h3{margin:0}.roma-inventory .inventory-extra p{margin:0;color:#a8bfc6}.roma-inventory .inventory-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.roma-inventory .inventory-success{color:#81dcc3!important}.roma-inventory .inventory-error{color:#ff9d9d!important}.roma-inventory .inventory-subtitle{margin:15px 0;color:#d4e7e9}.roma-inventory .inventory-metrics>div{background:#15232e;border:1px solid #2c414d;border-radius:10px;padding:16px;display:grid;gap:5px}.roma-inventory .inventory-metrics small{color:#9db7c2}.roma-inventory .inventory-metrics strong{color:#edf7f6;font-size:22px}
+
 `}</style>
       <div className="hud-topline"><span>◉ ROMA // INDUSTRIAL INTELLIGENCE</span><span>WMS · SIGNATURE 3.0</span></div>
       <div className="roma-dashboard">
@@ -655,7 +742,7 @@ export default function Home() {
               <div className="emerald-sidebar-brand command-brand minimal-brand">ROMA <span>WMS</span><small>GESTÃO DE ALMOXARIFADO</small></div>
               <div className="emerald-sidebar-label"><span className="signature-label-line"/> CENTRAL OPERACIONAL</div>
               <nav className="emerald-menu" aria-label="Seções do almoxarifado">
-                {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"]].map(([id,icon,label]) => (
+                {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"],["inventario","☷","Inventário"]].map(([id,icon,label]) => (
                   <button type="button" key={id} className={`emerald-menu-item ${aba === id ? "is-active" : ""}`} onClick={() => setAba(id)} aria-current={aba === id ? "page" : undefined}><span aria-hidden="true">{icon}</span>{label}</button>
                 ))}
               </nav>
@@ -663,7 +750,7 @@ export default function Home() {
             </aside>
             <div className="emerald-content">
               <div className="minimal-top">
-                <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
+                <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
                 <div className="minimal-tools"><span className="minimal-connected">● Conectado</span><button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
               </div>
               {aba === "painel" && <div className="minimal-home">
@@ -834,6 +921,8 @@ export default function Home() {
                   </article>;
                 })}
               </section>
+            ) : aba === "inventario" ? (
+              <InventarioPorEndereco materiais={materiais} enderecos={enderecos} sessao={sessao} />
             ) : aba === "planta" ? (
               <section>
                 <div className="roma-kicker">Módulo 03 / mapa físico</div>
