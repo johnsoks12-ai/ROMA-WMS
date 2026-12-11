@@ -668,6 +668,181 @@ export default function Home() {
 @media(max-width:1020px){.emerald-workspace{grid-template-columns:210px minmax(0,1fr)!important}.command-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}.command-columns{grid-template-columns:1fr!important}}
 @media(max-width:700px){.emerald-workspace{display:block!important}.emerald-sidebar{position:relative!important;min-height:0!important}.emerald-sidebar-brand.command-brand{min-height:0!important;padding:0!important}.command-brand img{height:48px!important}.command-brand-sub{font-size:12px!important}.command-brand-sub small{display:none!important}.emerald-menu{display:flex!important;overflow-x:auto!important;gap:4px!important}.emerald-menu-item{flex:0 0 auto!important;padding:9px!important;min-height:35px!important;font-size:11px!important}.emerald-sidebar-label,.emerald-sidebar-bottom{display:none!important}.emerald-content{padding:12px!important}.emerald-toolbar{display:flex!important;flex-wrap:wrap!important;gap:8px!important}.command-banner{height:130px!important}.command-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.command-actions{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 
+
+
+/* ROMA COMMAND CENTER — RECONSTRUÇÃO VISUAL FIEL À REFERÊNCIA
+   Alterações somente em apresentação. Todas as consultas e ações originais preservadas. */
+:root {color-scheme:dark}
+.emerald-workspace{
+  grid-template-columns:250px minmax(0,1fr)!important;
+  background:#04171c!important;
+  min-height:100vh!important;
+}
+.emerald-sidebar{
+  background:
+    radial-gradient(ellipse at -20% 100%,rgba(0,227,167,.20),transparent 48%),
+    linear-gradient(165deg,#071f25 0%,#06171c 72%,#04171b 100%)!important;
+  border-right:1px solid rgba(99,255,210,.22)!important;
+  padding:16px 14px 24px!important;
+  box-shadow:inset -1px 0 0 rgba(0,0,0,.3)!important;
+}
+.emerald-sidebar-brand.command-brand{
+  min-height:132px!important;
+  padding:0 8px 17px!important;
+  border-bottom:1px solid rgba(98,234,204,.2)!important;
+  margin-bottom:13px!important;
+}
+.command-brand img{
+  width:200px!important;height:83px!important;
+  object-fit:contain!important;
+  filter:contrast(1.12) drop-shadow(0 4px 10px rgba(63,241,203,.17))!important;
+}
+.command-brand-sub{font-size:20px!important;letter-spacing:3px!important;color:#f0f5f5!important}
+.command-brand-sub small{font-size:11px!important;color:#a7bcbf!important;letter-spacing:.2px!important}
+.emerald-sidebar-label{display:none!important}
+.emerald-menu{display:flex!important;flex-direction:column!important;gap:5px!important;margin-top:8px!important}
+.emerald-menu-item{
+  min-height:47px!important;
+  padding:10px 15px!important;
+  border:1px solid transparent!important;
+  border-radius:10px!important;
+  background:transparent!important;
+  color:#cbd9dc!important;
+  font-size:13px!important;
+  font-weight:550!important;
+  letter-spacing:.05px!important;
+  transition:background .18s,border-color .18s,box-shadow .18s,transform .18s!important;
+}
+.emerald-menu-item span{font-size:22px!important;width:31px!important;color:#a2d6d0!important}
+.emerald-menu-item:hover{background:#103b3d!important;color:#fff!important;transform:translateX(2px)}
+.emerald-menu-item.is-active{
+  background:linear-gradient(100deg,#06644f 0%,#0a9e78 62%,#13caa1 100%)!important;
+  border:1px solid #55f7c7!important;
+  color:white!important;
+  box-shadow:0 0 0 1px #0affbb1a,inset 0 1px 0 #d1fff56b,0 0 24px #0af0aa29!important;
+}
+.emerald-menu-item.is-active span{color:#fff!important}
+.emerald-sidebar-bottom{margin-top:45px!important;opacity:.65!important}
+.emerald-content{
+  padding:14px 17px 32px!important;
+  background:
+    radial-gradient(ellipse at 80% 0%,rgba(0,121,103,.15),transparent 45%),
+    #05191e!important;
+  min-width:0!important;
+}
+.emerald-toolbar{
+  min-height:42px!important;
+  margin:0 0 13px!important;
+  padding:0 4px 11px!important;
+  border-bottom:1px solid rgba(70,222,190,.2)!important;
+  display:flex!important;
+  align-items:center!important;
+  gap:12px!important;
+}
+.emerald-toolbar .emerald-eyebrow{font-size:14px!important;color:#e8f4f2!important;letter-spacing:2.2px!important;font-weight:750!important}
+.emerald-toolbar h1{font-size:15px!important;font-weight:500!important;color:#b9d1d1!important;letter-spacing:.2px!important;margin:2px 0!important}
+.emerald-toolbar p{display:none!important}
+.emerald-toolbar-actions{margin-left:auto!important;gap:9px!important}
+.command-overview{gap:12px!important}
+.command-banner{
+  height:174px!important;
+  border:1px solid #286f67!important;
+  border-radius:13px!important;
+  background-size:cover!important;
+  background-position:center 51%!important;
+  box-shadow:0 12px 25px #0009,0 0 0 1px #40f9c015!important;
+}
+.command-banner-title,.command-banner-art{display:none!important}
+.command-kpis{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:10px!important}
+.command-kpi{
+  min-height:104px!important;
+  padding:14px 11px!important;
+  border-radius:12px!important;
+  background:linear-gradient(145deg,#10343a 0%,#09232b 60%,#071b23 100%)!important;
+  border:1px solid #2d6664!important;
+  box-shadow:inset 0 1px 0 #b9fff011,0 8px 20px #0005!important;
+}
+.command-kpi-icon{
+  width:42px!important;height:42px!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  background:radial-gradient(circle,#0b735f99,#06403488)!important;
+  border-radius:50%!important;
+  font-size:25px!important;
+  color:#64f9d3!important;
+  text-shadow:0 0 12px #20e6b18c!important;
+}
+.command-kpi-text small{font-size:11px!important;color:#d1e0df!important}
+.command-kpi-text strong{font-size:25px!important;line-height:1.14!important;color:#f5fcfa!important}
+.command-kpi-text em{font-size:10px!important;color:#58e9bc!important;font-style:normal!important}
+.command-kpi-warning{background:linear-gradient(140deg,#253036,#14242b)!important;border-color:#80545b!important}
+.command-kpi-warning .command-kpi-icon{color:#ff8f9e!important;background:#5a26355e!important}
+.command-kpi-warning .command-kpi-text em{color:#ff9ba9!important}
+.command-columns{grid-template-columns:minmax(0,1.58fr) minmax(295px,1fr)!important;gap:12px!important}
+.command-panel{
+  border:1px solid #315e62!important;
+  border-radius:11px!important;
+  background:linear-gradient(150deg,#102d36,#081d27 90%)!important;
+  box-shadow:inset 0 1px 0 #c6fff00c,0 9px 18px #0005!important;
+  overflow:hidden!important;
+}
+.command-panel>header{
+  min-height:44px!important;
+  background:linear-gradient(90deg,#143b43,#0c2730)!important;
+  border-bottom:1px solid #31565a!important;
+}
+.command-panel h3{font-size:14px!important;color:#f1f8f8!important;font-weight:700!important}
+.command-panel header button{
+  border:1px solid #3b7674!important;
+  border-radius:7px!important;
+  background:#0d2d34!important;
+  color:#e5f6f2!important;
+  font-size:11px!important;
+}
+.command-table{font-size:11px!important}
+.command-table th{color:#c6d6d8!important;background:#0a2630!important;font-size:11px!important}
+.command-table td{color:#e4eff0!important;border-color:#25474e!important}
+.command-table tbody tr:nth-child(even){background:#0d2c3450!important}
+.command-alert{min-height:63px!important;border-color:#284a50!important}
+.command-alert strong{font-size:12px!important;color:#f1f5f5!important}
+.command-alert small{font-size:11px!important;color:#adbdc1!important}
+.command-access{margin-top:0!important}
+.command-actions{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:10px!important;padding:12px!important}
+.command-actions button{
+  min-height:81px!important;
+  border-radius:11px!important;
+  background:linear-gradient(155deg,#143842,#0a2530)!important;
+  border:1px solid #315d63!important;
+  box-shadow:inset 0 1px 0 #a6fff014,0 4px 12px #0004!important;
+  color:#f1faf9!important;
+  font-size:11px!important;
+  font-weight:650!important;
+}
+.command-actions button:first-child{
+  background:linear-gradient(135deg,#086b55,#07503f)!important;
+  border-color:#2cf0b6!important;
+  box-shadow:0 0 0 1px #14b98b26,0 0 18px #0df0b327!important;
+}
+.command-actions button span{font-size:28px!important;color:#d5fffa!important}
+.command-actions button:hover{transform:translateY(-3px)!important;border-color:#3ff0c2!important}
+.command-note{font-size:10px!important;color:#71918f!important;opacity:.7!important}
+@media(max-width:1100px){
+ .emerald-workspace{grid-template-columns:210px minmax(0,1fr)!important}
+ .command-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ .command-actions{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(max-width:720px){
+ .emerald-workspace{display:block!important}
+ .emerald-sidebar{position:relative!important;width:100%!important}
+ .emerald-sidebar-brand.command-brand{min-height:75px!important}
+ .emerald-menu{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .emerald-content{padding:12px!important}
+ .emerald-toolbar{flex-wrap:wrap!important}
+ .command-banner{height:120px!important}
+ .command-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .command-columns{grid-template-columns:1fr!important}
+ .command-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+
       `}</style>
       <div className="hud-topline"><span>◉ ROMA // INDUSTRIAL INTELLIGENCE</span><span>WMS · SIGNATURE 3.0</span></div>
       <header className="roma-header">
