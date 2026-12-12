@@ -347,8 +347,26 @@ function ComprasEntregas() {
         <button type="button" style={btn} disabled={ocupado||alterado||v.versao===versaoAtual} onClick={()=>restaurar(v)}>Restaurar</button>
       </div>)}</div>
     </div>}
-    <p style={{fontSize:13,color:"#a7d8d4",marginBottom:10}}>{subaba==="recebimentos"?`Exibindo ${grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)} produtos recebidos. Fornecedor e demais informações aparecem em cada linha.`:"Fornecedor, previsão, ordem de compra e transportadora aparecem em cada linha para facilitar a consulta."} Role a tabela para a direita para ver NF, status, observações e ações.</p>
-    <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto"}}>
+    <p style={{fontSize:13,color:"#a7d8d4",marginBottom:10}}>{subaba==="recebimentos"?`Exibindo ${grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)} produtos recebidos. Fornecedor, matéria-prima, quantidade, data e hora ficam visíveis na tabela resumida.`:"Fornecedor, previsão, ordem de compra e transportadora aparecem em cada linha para facilitar a consulta."} Role a tabela para a direita para ver NF, status, observações e ações.</p>
+    {subaba==="recebimentos" ? <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto",border:"1px solid #34505e",borderRadius:6}}>
+      <table style={{width:"100%",minWidth:780,borderCollapse:"collapse",tableLayout:"auto"}}>
+        <thead><tr>{["FORNECEDOR","MATÉRIA-PRIMA / PRODUTO","QUANTIDADE","DATA DO RECEBIMENTO","HORA","AÇÃO"].map(t=><th key={t} style={{...th,textAlign:"left",padding:12}}>{t}</th>)}</tr></thead>
+        <tbody>{visiveis.flatMap(g=>g.itens.map(it=>{
+          const dt=it.recebidoEm?new Date(it.recebidoEm):null;
+          const valida=dt&&!Number.isNaN(dt.getTime());
+          return <tr key={it.id}>
+            <td style={{...cell,padding:12,fontWeight:700,color:"#a8e6df"}}>{g.fornecedor||"Não informado"}</td>
+            <td style={{...cell,padding:12}}>{it.produto||"Não informado"}</td>
+            <td style={{...cell,padding:12,whiteSpace:"nowrap"}}>{it.quantidade||"Não informada"}</td>
+            <td style={{...cell,padding:12,whiteSpace:"nowrap"}}>{valida?dt.toLocaleDateString("pt-BR"):"Não registrada"}</td>
+            <td style={{...cell,padding:12,whiteSpace:"nowrap"}}>{valida?dt.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):"Não registrada"}</td>
+            <td style={{...cell,padding:12}}><button type="button" style={{...btn,padding:"7px 9px",fontSize:12,whiteSpace:"nowrap"}} disabled={ocupado} onClick={()=>reverterRecebimento(g,it)}>Reverter recebimento</button></td>
+          </tr>;
+        }))}
+        {!visiveis.length&&<tr><td colSpan={6} style={{...cell,padding:20,textAlign:"center"}}>Nenhum recebimento encontrado. Confira o campo de pesquisa.</td></tr>}
+        </tbody>
+      </table>
+    </div> : <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto"}}>
       <table style={{width:"100%",minWidth:1450,borderCollapse:"collapse",tableLayout:"fixed"}}>
         <colgroup><col style={{width:235}}/><col style={{width:125}}/><col style={{width:150}}/><col style={{width:145}}/><col style={{width:135}}/><col style={{width:160}}/><col style={{width:115}}/><col style={{width:180}}/><col style={{width:260}}/><col style={{width:90}}/></colgroup>
         <thead><tr>{["PRODUTO","QUANTIDADE","FORNECEDOR","PREVISÃO DE ENTREGA","ORDEM DE COMPRA","TRANSPORTADORA","Nº NF","STATUS","OBSERVAÇÃO",subaba==="recebimentos"?"RECEBIMENTO / AÇÕES":"AÇÕES"].map(x=><th key={x} style={th}>{x}</th>)}</tr></thead>
@@ -368,7 +386,7 @@ function ComprasEntregas() {
         {!visiveis.length&&<tr><td colSpan={10} style={{...cell,padding:20,textAlign:"center"}}>{subaba==="recebimentos"?"Nenhum produto recebido registrado.":"Nenhuma programação encontrada para os filtros selecionados."}</td></tr>}
         </tbody>
       </table>
-    </div>
+    </div>}
     <p style={{fontSize:12,color:"#a7c4c9",marginTop:12}}>Ao salvar, os itens marcados como Recebido sem ocorrência aparecem no Histórico de recebimentos. Recebimentos parciais mantêm o saldo pendente em Programações. Nada é movimentado no estoque oficial. Para reverter um recebimento, use o botão no Histórico de recebimentos e depois salve. O Histórico de versões continua disponível.</p>
   </section>;
 }
