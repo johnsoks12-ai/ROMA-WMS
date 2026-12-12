@@ -347,6 +347,7 @@ function ComprasEntregas() {
         <button type="button" style={btn} disabled={ocupado||alterado||v.versao===versaoAtual} onClick={()=>restaurar(v)}>Restaurar</button>
       </div>)}</div>
     </div>}
+    <p style={{fontSize:13,color:"#a7d8d4",marginBottom:10}}>{subaba==="recebimentos"?`Exibindo ${grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)} produtos recebidos. Fornecedor e demais informações aparecem em cada linha.`:"Fornecedor, previsão, ordem de compra e transportadora aparecem em cada linha para facilitar a consulta."} Role a tabela para a direita para ver NF, status, observações e ações.</p>
     <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto"}}>
       <table style={{width:"100%",minWidth:1450,borderCollapse:"collapse",tableLayout:"fixed"}}>
         <colgroup><col style={{width:235}}/><col style={{width:125}}/><col style={{width:150}}/><col style={{width:145}}/><col style={{width:135}}/><col style={{width:160}}/><col style={{width:115}}/><col style={{width:180}}/><col style={{width:260}}/><col style={{width:90}}/></colgroup>
@@ -354,12 +355,10 @@ function ComprasEntregas() {
         <tbody>{visiveis.map(g=>g.itens.map((it,i)=><tr key={it.id}>
           <td style={cell}><input style={input} value={it.produto} onChange={e=>alterarItem(g.id,it.id,"produto",e.target.value)} placeholder="Modelo / produto"/></td>
           <td style={cell}><input style={input} value={it.quantidade} onChange={e=>alterarItem(g.id,it.id,"quantidade",e.target.value)} placeholder="Ex.: 500 M"/></td>
-          {i===0&&<>
-            <td style={{...cell,background:"#17363e"}} rowSpan={g.itens.length}><input style={{...input,textAlign:"center",fontWeight:700}} value={g.fornecedor} onChange={e=>alterarGrupo(g.id,"fornecedor",e.target.value)} placeholder="Fornecedor"/></td>
-            <td style={cell} rowSpan={g.itens.length}><input style={input} value={g.previsao} onChange={e=>alterarGrupo(g.id,"previsao",e.target.value)} placeholder="Ex.: 10/12"/></td>
-            <td style={cell} rowSpan={g.itens.length}><input style={input} value={g.ordem} onChange={e=>alterarGrupo(g.id,"ordem",e.target.value)} placeholder="Ordem"/></td>
-            <td style={cell} rowSpan={g.itens.length}><input style={input} value={g.transportadora} onChange={e=>alterarGrupo(g.id,"transportadora",e.target.value)} placeholder="Transportadora"/></td>
-          </>}
+          <td style={{...cell,background:"#17363e"}}><input style={{...input,textAlign:"center",fontWeight:700}} value={g.fornecedor} onChange={e=>alterarGrupo(g.id,"fornecedor",e.target.value)} placeholder="Fornecedor"/></td>
+          <td style={cell}><input style={input} value={g.previsao} onChange={e=>alterarGrupo(g.id,"previsao",e.target.value)} placeholder="Ex.: 10/12"/></td>
+          <td style={cell}><input style={input} value={g.ordem} onChange={e=>alterarGrupo(g.id,"ordem",e.target.value)} placeholder="Ordem"/></td>
+          <td style={cell}><input style={input} value={g.transportadora} onChange={e=>alterarGrupo(g.id,"transportadora",e.target.value)} placeholder="Transportadora"/></td>
           <td style={cell}><input style={input} value={it.nf} onChange={e=>alterarItem(g.id,it.id,"nf",e.target.value)} placeholder="NF"/></td>
           <td style={cell}><select style={input} value={it.status} onChange={e=>alterarItem(g.id,it.id,"status",e.target.value)}>{["A receber","Recebido sem ocorrência","Divergência","Em atraso"].map(x=><option key={x}>{x}</option>)}</select></td>
           <td style={cell}><input style={input} value={it.observacao} onChange={e=>alterarItem(g.id,it.id,"observacao",e.target.value)} placeholder="Observação"/></td>
