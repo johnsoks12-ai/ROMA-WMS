@@ -630,14 +630,16 @@ export default function Home() {
   const situacaoEstoque = (m) => {
     const atual = totalPorMaterial.get(m.id) ?? 0;
     const minimo = parametrosPorCodigo.get(m.codigo)?.estoque_minimo;
-    if (atual <= 0) return "zerado";
     if (minimo === null || minimo === undefined) return "sem_minimo";
     if (atual < Number(minimo)) return "abaixo_minimo";
     return "normal";
   };
   const resumoGerencial = useMemo(() => {
     const r = { total: materiais.length, abaixo_minimo: 0, zerado: 0, sem_minimo: 0, normal: 0 };
-    for (const m of materiais) r[situacaoEstoque(m)]++;
+    for (const m of materiais) {
+      r[situacaoEstoque(m)]++;
+      if ((totalPorMaterial.get(m.id) ?? 0) <= 0) r.zerado++;
+    }
     return r;
   }, [materiais, totalPorMaterial, parametrosPorCodigo]);
   function abrirParametro(m) {
@@ -750,7 +752,7 @@ export default function Home() {
     const locais = locaisPorMaterial.get(m.id) ?? [];
     const saldo = totalPorMaterial.get(m.id) ?? 0;
     if (!correspondeMaterial(m, buscaEstoque)) return false;
-    if (["abaixo_minimo","normal","sem_minimo","zerado"].includes(filtroEstoque)) return situacaoEstoque(m) === filtroEstoque;
+    if (["abaixo_minimo","normal","sem_minimo"].includes(filtroEstoque)) return situacaoEstoque(m) === filtroEstoque;
     if (filtroEstoque === "com_saldo") return saldo > 0;
     if (filtroEstoque === "zerado") return saldo <= 0;
     if (filtroEstoque === "sem_endereco") return !locais.some(l => !String(l.endereco.codigo).startsWith("VIRTUAL-") && l.quantidade > 0);
@@ -1073,7 +1075,6 @@ export default function Home() {
                     <option value="todos">Todos os materiais</option>
                     <option value="abaixo_minimo">Abaixo do mínimo</option>
                     <option value="normal">Estoque normal</option>
-                    <option value="zerado">Estoque zerado</option>
                     <option value="sem_minimo">Mínimo não definido</option>
                     <option value="com_saldo">Com saldo</option>
                     <option value="zerado">Sem saldo / zerados</option>
@@ -1098,7 +1099,7 @@ export default function Home() {
                       const atual = totalPorMaterial.get(m.id) ?? 0;
                       const diferenca = definido ? atual - Number(minimo) : null;
                       const situacao = situacaoEstoque(m);
-                      const rotulos = {zerado:"Zerado",abaixo_minimo:"Abaixo do mínimo",sem_minimo:"Sem mínimo",normal:"Normal"};
+                      const rotulos = {abaixo_minimo:"Abaixo do mínimo",sem_minimo:"Sem mínimo",normal:"Normal"};
                       return <tr key={m.id} style={{background:i%2===0?"#091d33":"#102c46",verticalAlign:"top"}}>
                         <td style={{padding:12,borderBottom:"1px solid #24445b",whiteSpace:"nowrap"}}>{m.codigo}</td>
                         <td style={{padding:12,borderBottom:"1px solid #24445b"}}>{nomeCompletoMaterial(m)}</td>
