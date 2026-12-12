@@ -170,6 +170,65 @@ function importarProgramacaoOriginal(){
   }));
 }
 
+
+function DashboardCompras() {
+  const [grupos,setGrupos]=useState([]);
+  const [versao,setVersao]=useState(null);
+  const [carregando,setCarregando]=useState(true);
+  const [erro,setErro]=useState("");
+  const [periodo,setPeriodo]=useState("todos");
+  const [pesquisa,setPesquisa]=useState("");
+  async function atualizarDashboard(){
+    setCarregando(true);setErro("");
+    try {
+      if(!supabase)throw new Error("Conexão com Supabase não configurada.");
+      const {data,error}=await supabase.from("roma_compras_versoes").select("versao,conteudo,criado_em").order("versao",{ascending:false}).limit(1);
+      if(error)throw error;
+      setVersao(data?.[0]||null);
+      setGrupos(Array.isArray(data?.[0]?.conteudo?.grupos)?data[0].conteudo.grupos:[]);
+    }catch(e){setErro(e.message||"Falha ao carregar dados de compras.");}
+    finally{setCarregando(false)}
+  }
+  useEffect(()=>{atualizarDashboard()},[]);
+  const todos=grupos.flatMap(g=>(g.itens||[]).map(it=>({...it,fornecedor:g.fornecedor||"Sem fornecedor",previsao:g.previsao||""})));
+  const statusNome=it=>it.status||"A receber";
+  const recebidos=todos.filter(it=>statusNome(it)==="Recebido sem ocorrência");
+  const pendentes=todos.filter(it=>statusNome(it)!=="Recebido sem ocorrência");
+  const contadores=[
+    {nome:"A receber",valor:pendentes.filter(it=>statusNome(it)==="A receber").length,cor:"#70b8d4"},
+    {nome:"Em atraso",valor:pendentes.filter(it=>statusNome(it)==="Em atraso").length,cor:"#ed9b81"},
+    {nome:"Divergência",valor:pendentes.filter(it=>statusNome(it)==="Divergência").length,cor:"#e2c47c"},
+    {nome:"Recebidos",valor:recebidos.length,cor:"#80d3b5"}
+  ];
+  const max=Math.max(1,...contadores.map(x=>x.valor));
+  const hoje=new Date();
+  const inicioPeriodo=periodo==="7"?new Date(hoje.getTime()-7*86400000):periodo==="30"?new Date(hoje.getTime()-30*86400000):null;
+  const recebidosPeriodo=recebidos.filter(it=>{const d=it.recebidoEm?new Date(it.recebidoEm):null;return d&&!isNaN(d.getTime())&&(!inicioPeriodo||d>=inicioPeriodo)&&d<=hoje;});
+  const agrupar=(lista,fn)=>Object.entries(lista.reduce((acc,it)=>{const k=fn(it);acc[k]=(acc[k]||0)+1;return acc;},{})).sort((a,b)=>b[1]-a[1]);
+  const porFornecedor=agrupar(todos.filter(it=>!pesquisa||it.fornecedor.toLowerCase().includes(pesquisa.toLowerCase())),it=>it.fornecedor);
+  const recebidoDatas=recebidosPeriodo.map(it=>({...it,dt:new Date(it.recebidoEm)}));
+  const porMes=agrupar(recebidoDatas,it=>`${it.dt.getFullYear()}-${String(it.dt.getMonth()+1).padStart(2,"0")}`).sort((a,b)=>a[0].localeCompare(b[0]));
+  const porSemana=agrupar(recebidoDatas,it=>{const d=new Date(it.dt);const dia=(d.getDay()+6)%7;d.setDate(d.getDate()-dia);return d.toLocaleDateString("pt-BR");}).sort((a,b)=>{const dt=v=>{const [d,m,y]=v[0].split("/");return new Date(+y,+m-1,+d)};return dt(a)-dt(b)});
+  const card={border:"1px solid #355463",background:"#142a36",borderRadius:10,padding:16};
+  const bar=(nome,valor,limite,cor)=> <div key={nome} style={{display:"grid",gridTemplateColumns:"minmax(100px,190px) 1fr 40px",gap:12,alignItems:"center",marginBottom:12,fontSize:13}}><span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={nome}>{nome}</span><div style={{height:14,background:"#263d48",borderRadius:5,overflow:"hidden"}}><div style={{height:"100%",width:`${100*valor/Math.max(1,limite)}%`,background:cor,borderRadius:5}}/></div><strong style={{textAlign:"right"}}>{valor}</strong></div>;
+  return <section className="minimal-panel" style={{overflow:"hidden"}}>
+    <div className="minimal-panel-head"><div><h2>Dashboard de Compras</h2><p>Indicadores somente para consulta · dados da última versão salva em Compras e Entregas.</p></div><button type="button" onClick={atualizarDashboard} disabled={carregando}>Atualizar</button></div>
+    {erro&&<p role="alert" style={{color:"#f5aa9b"}}>Não foi possível consultar o Supabase: {erro}</p>}
+    <p style={{color:"#a5c4ca",fontSize:12,marginBottom:18}}>{carregando?"Carregando indicadores...":versao?`Versão ${versao.versao} · salva em ${new Date(versao.criado_em).toLocaleString("pt-BR")}`:"Nenhuma programação salva ainda."}</p>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(165px,1fr))",gap:12,marginBottom:20}}>
+      {contadores.map(c=><div key={c.nome} style={card}><div style={{fontSize:13,color:"#b4cbd0"}}>{c.nome}</div><div style={{fontSize:32,fontWeight:750,color:c.cor,marginTop:6}}>{c.valor}</div><div style={{fontSize:11,color:"#93afb7"}}>Produtos / linhas</div></div>)}
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(280px,1fr))",gap:16,marginBottom:18}}>
+      <div style={card}><h3 style={{fontSize:16,margin:"0 0 18px"}}>Situação das programações</h3>{contadores.map(c=>bar(c.nome,c.valor,max,c.cor))}<p style={{fontSize:12,color:"#9dbbc0",marginTop:14}}>Total de {todos.length} linhas registradas. O status é manual; datas vencidas não são reclassificadas automaticamente.</p></div>
+      <div style={card}><h3 style={{fontSize:16,margin:"0 0 18px"}}>Fornecedores com programações</h3><input value={pesquisa} onChange={e=>setPesquisa(e.target.value)} placeholder="Filtrar fornecedor" style={{width:"100%",boxSizing:"border-box",padding:10,marginBottom:14,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"}}/>{porFornecedor.length?porFornecedor.slice(0,12).map(([nome,n])=>bar(nome,n,porFornecedor[0][1],"#59bcb4")):<p>Nenhum fornecedor encontrado.</p>}</div>
+    </div>
+    <div style={card}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",marginBottom:16}}><div><h3 style={{fontSize:16,margin:0}}>Recebimentos por período</h3><p style={{fontSize:12,color:"#9dbbc0",marginTop:6}}>Somente recebimentos com data registrada. Contagem por linha de produto.</p></div><select value={periodo} onChange={e=>setPeriodo(e.target.value)} style={{padding:9,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"}}><option value="todos">Todo o histórico</option><option value="30">Últimos 30 dias</option><option value="7">Últimos 7 dias</option></select></div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(250px,1fr))",gap:22}}><div><h4 style={{margin:"0 0 14px",fontSize:13}}>Semanal</h4>{porSemana.length?porSemana.map(([k,n])=>bar(k,n,Math.max(...porSemana.map(x=>x[1])),"#67c4bb")):<p style={{fontSize:13,color:"#9dbbc0"}}>Sem recebimentos datados no período.</p>}</div><div><h4 style={{margin:"0 0 14px",fontSize:13}}>Mensal</h4>{porMes.length?porMes.map(([k,n])=>bar(k,n,Math.max(...porMes.map(x=>x[1])),"#82a8df")):<p style={{fontSize:13,color:"#9dbbc0"}}>Sem recebimentos datados no período.</p>}</div></div>
+    </div>
+    <p style={{fontSize:12,color:"#a5c4ca",marginTop:16}}>Painel de leitura: não altera programações, históricos ou estoque. Para refletir novos salvamentos, clique em Atualizar.</p>
+  </section>;
+}
+
 function ComprasEntregas() {
   const [grupos,setGrupos]=useState([]);
   const [versoes,setVersoes]=useState([]);
@@ -978,7 +1037,7 @@ export default function Home() {
               <div className="emerald-sidebar-brand command-brand minimal-brand">ROMA <span>WMS</span><small>GESTÃO DE ALMOXARIFADO</small></div>
               <div className="emerald-sidebar-label"><span className="signature-label-line"/> CENTRAL OPERACIONAL</div>
               <nav className="emerald-menu" aria-label="Seções do almoxarifado">
-                {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"],["inventario","☷","Inventário"],["compras","▦","Compras e Entregas"]].map(([id,icon,label]) => (
+                {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"],["inventario","☷","Inventário"],["compras","▦","Compras e Entregas"],["dashboard_compras","▥","Dashboard de Compras"]].map(([id,icon,label]) => (
                   <button type="button" key={id} className={`emerald-menu-item ${aba === id ? "is-active" : ""}`} onClick={() => setAba(id)} aria-current={aba === id ? "page" : undefined}><span aria-hidden="true">{icon}</span>{label}</button>
                 ))}
               </nav>
@@ -986,10 +1045,11 @@ export default function Home() {
             </aside>
             <div className="emerald-content">
               <div className="minimal-top">
-                <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário",compras:"Compras e Entregas"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
+                <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário",compras:"Compras e Entregas",dashboard_compras:"Dashboard de Compras"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
                 <div className="minimal-tools"><span className="minimal-connected">● Conectado</span><button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
               </div>
               {aba === "compras" && <ComprasEntregas />}
+              {aba === "dashboard_compras" && <DashboardCompras />}
               {aba === "painel" && <div className="minimal-home">
                 <div className="minimal-cards">
                   {[["Materiais",materiais.length,"Itens cadastrados"],["Endereços",enderecos.length,"Locais mapeados"],["Posições de estoque",saldos.length,"Registros de saldo"],["Abaixo do mínimo",resumoGerencial.abaixo_minimo,"Materiais em alerta"]].map(([label,value,detail])=><div className="minimal-card" key={label}><small>{label}</small><strong>{Number(value).toLocaleString("pt-BR")}</strong><em>{detail}</em></div>)}
