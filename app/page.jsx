@@ -237,7 +237,6 @@ function ComprasEntregas() {
   const [ocupado,setOcupado]=useState(false);
   const [mensagem,setMensagem]=useState("");
   const [alterado,setAlterado]=useState(false);
-  const [historico,setHistorico]=useState(false);
   const [filtro,setFiltro]=useState("");
   const [subaba,setSubaba]=useState("programacoes");
   const [filtroStatus,setFiltroStatus]=useState("todos");
@@ -321,11 +320,12 @@ function ComprasEntregas() {
     <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap"}}>
       <button type="button" style={{...btn,background:subaba==="programacoes"?"#28786f":"#17343e"}} onClick={()=>setSubaba("programacoes")}>Programações ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status!=="Recebido sem ocorrência").length,0)})</button>
       <button type="button" style={{...btn,background:subaba==="recebimentos"?"#28786f":"#17343e"}} onClick={()=>setSubaba("recebimentos")}>Histórico de recebimentos ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)})</button>
+      <button type="button" style={{...btn,background:subaba==="versoes"?"#28786f":"#17343e"}} onClick={()=>setSubaba("versoes")}>Versões salvas ({versoes.length})</button>
     </div>
     {subaba==="programacoes"&&<div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>
       {[["todos","Todos os pendentes"],["Em atraso","Em atraso"],["Divergência","Divergência"],["A receber","A receber"]].map(([valor,rotulo])=><button key={valor} type="button" aria-pressed={filtroStatus===valor} onClick={()=>setFiltroStatus(valor)} style={{...btn,background:filtroStatus===valor?"#28786f":"#17343e",borderColor:filtroStatus===valor?"#8ce1d0":"#355463",fontWeight:filtroStatus===valor?700:400}}>{rotulo} ({contagemStatus[valor]})</button>)}
     </div>}
-    <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"end",marginBottom:18}}>
+    {subaba!=="versoes"&&<div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"end",marginBottom:18}}>
       {subaba==="programacoes"&&<label>Fornecedor (digite)<input style={input} value={fornecedor} onChange={e=>setFornecedor(e.target.value)} placeholder="Ex.: ROMPLAS"/></label>}
       {subaba==="programacoes"&&<label>Quantos modelos?<input style={{...input,width:100,minWidth:80}} type="number" min="1" max="100" value={qtd} onChange={e=>setQtd(e.target.value)}/></label>}
       {subaba==="programacoes"&&<button type="button" style={btn} onClick={adicionar} disabled={ocupado}>+ Criar bloco</button>}
@@ -335,19 +335,18 @@ function ComprasEntregas() {
         setMensagem("Programação do PDF adicionada para teste. Revise os campos e clique em Salvar alterações.");
       }}>Importar programação do PDF (teste)</button>}
       <button type="button" style={btn} onClick={salvar} disabled={ocupado||!alterado}>Salvar alterações</button>
-      <button type="button" style={btn} onClick={()=>setHistorico(!historico)}>Histórico ({versoes.length})</button>
       <input style={{...input,maxWidth:220}} placeholder="Pesquisar produto / fornecedor" value={filtro} onChange={e=>setFiltro(e.target.value)}/>
-    </div>
-    <p style={{color:alterado?"#f9d47d":"#89d5c5",fontSize:13}}>{alterado?"Alterações ainda não salvas.":"Versão atual: "+versaoAtual}{ocupado?" · Processando...":""}</p>
+    </div>}
+    {subaba!=="versoes"&&<p style={{color:alterado?"#f9d47d":"#89d5c5",fontSize:13}}>{alterado?"Alterações ainda não salvas.":"Versão atual: "+versaoAtual}{ocupado?" · Processando...":""}</p>}
     {mensagem&&<p role="status" style={{color:"#f9d47d"}}>{mensagem}</p>}
-    {historico&&<div style={{background:"#102832",border:"1px solid #355463",padding:12,marginBottom:16}}>
+    {subaba==="versoes"&&<div style={{background:"#102832",border:"1px solid #355463",padding:12,marginBottom:16}}>
       <strong>Versões salvas</strong><p style={{fontSize:12}}>Restaurar cria uma nova versão; nenhuma versão anterior é apagada.</p>
       <div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{versoes.map(v=><div key={v.versao} style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"center",borderBottom:"1px solid #34505e",padding:6}}>
         <span>Versão {v.versao} · {new Date(v.criado_em).toLocaleString("pt-BR")}</span>
         <button type="button" style={btn} disabled={ocupado||alterado||v.versao===versaoAtual} onClick={()=>restaurar(v)}>Restaurar</button>
       </div>)}</div>
     </div>}
-    <p style={{fontSize:13,color:"#a7d8d4",marginBottom:10}}>{subaba==="recebimentos"?`Exibindo ${grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)} produtos recebidos. Fornecedor, matéria-prima, quantidade, data e hora ficam visíveis na tabela resumida.`:"Fornecedor, previsão, ordem de compra e transportadora aparecem em cada linha para facilitar a consulta."} Role a tabela para a direita para ver NF, status, observações e ações.</p>
+    {subaba!=="versoes"&&<><p style={{fontSize:13,color:"#a7d8d4",marginBottom:10}}>{subaba==="recebimentos"?`Exibindo ${grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)} produtos recebidos. Fornecedor, matéria-prima, quantidade, data e hora ficam visíveis na tabela resumida.`:"Fornecedor, previsão, ordem de compra e transportadora aparecem em cada linha para facilitar a consulta."} Role a tabela para a direita para ver NF, status, observações e ações.</p>
     {subaba==="recebimentos" ? <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto",border:"1px solid #34505e",borderRadius:6}}>
       <table style={{width:"100%",minWidth:780,borderCollapse:"collapse",tableLayout:"auto"}}>
         <thead><tr>{["FORNECEDOR","MATÉRIA-PRIMA / PRODUTO","QUANTIDADE","DATA DO RECEBIMENTO","HORA","AÇÃO"].map(t=><th key={t} style={{...th,textAlign:"left",padding:12}}>{t}</th>)}</tr></thead>
@@ -387,7 +386,8 @@ function ComprasEntregas() {
         </tbody>
       </table>
     </div>}
-    <p style={{fontSize:12,color:"#a7c4c9",marginTop:12}}>Ao salvar, os itens marcados como Recebido sem ocorrência aparecem no Histórico de recebimentos. Recebimentos parciais mantêm o saldo pendente em Programações. Nada é movimentado no estoque oficial. Para reverter um recebimento, use o botão no Histórico de recebimentos e depois salve. O Histórico de versões continua disponível.</p>
+    </>}
+    <p style={{fontSize:12,color:"#a7c4c9",marginTop:12}}>Ao salvar, os itens marcados como Recebido sem ocorrência aparecem no Histórico de recebimentos. Recebimentos parciais mantêm o saldo pendente em Programações. Nada é movimentado no estoque oficial. Para reverter um recebimento, use o botão no Histórico de recebimentos e depois salve. As versões anteriores ficam na aba Versões salvas.</p>
   </section>;
 }
 
