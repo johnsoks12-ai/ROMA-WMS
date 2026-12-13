@@ -208,7 +208,7 @@ function DashboardCompras() {
     {nome:"A receber",valor:pendentes.filter(it=>status(it)==="A receber").length,cor:"#73BCE2"},
     {nome:"Em atraso",valor:pendentes.filter(it=>status(it)==="Em atraso").length,cor:"#F5A45D"},
     {nome:"Divergência",valor:pendentes.filter(it=>status(it)==="Divergência").length,cor:"#65A9EE"},
-    {nome:"Recebidos",valor:recebidos.length,cor:"#65C9A9"}
+    {nome:"Materiais recebidos",valor:recebidos.length,cor:"#65C9A9"}
   ];
   const hoje=new Date();
   const inicioPeriodo=periodo==="7"?new Date(hoje.getTime()-7*86400000):periodo==="30"?new Date(hoje.getTime()-30*86400000):null;
@@ -228,8 +228,18 @@ function DashboardCompras() {
   const fornecedoresOrdenados=[...fornecedores].sort((a,b)=>ordenacao==="nome"?a.nome.localeCompare(b.nome,"pt-BR"):ordenacao==="programados"?b.programados-a.programados:b.atrasos+b.divergencias-(a.atrasos+a.divergencias)||a.nome.localeCompare(b.nome,"pt-BR"));
   const agrupar=(lista,fn)=>Object.entries(lista.reduce((acc,it)=>{const k=fn(it);acc[k]=(acc[k]||0)+1;return acc},{})).sort((a,b)=>b[1]-a[1]);
   const recebidoDatas=recebidosPeriodo.map(it=>({...it,dt:new Date(it.recebidoEm)}));
-  const porMes=agrupar(recebidoDatas,it=>`${it.dt.getFullYear()}-${String(it.dt.getMonth()+1).padStart(2,"0")}`).sort((a,b)=>a[0].localeCompare(b[0]));
-  const porSemana=agrupar(recebidoDatas,it=>{const d=new Date(it.dt);d.setDate(d.getDate()-(d.getDay()+6)%7);return d.toLocaleDateString("pt-BR")}).sort((a,b)=>{const dt=v=>{const [d,m,y]=v[0].split("/");return new Date(+y,+m-1,+d)};return dt(a)-dt(b)});
+  // Uma entrega é uma chegada do fornecedor; linhas de materiais e NFs não aumentam essa contagem.
+  // Para dados antigos, fornecedor + data local é a aproximação disponível.
+  const chaveDia=it=>`${it.dt.getFullYear()}-${String(it.dt.getMonth()+1).padStart(2,"0")}-${String(it.dt.getDate()).padStart(2,"0")}`;
+  const normalizarFornecedor=nome=>String(nome||"Sem fornecedor").trim().toLocaleUpperCase("pt-BR").replace(/\\s+/g," ");
+  const chaveEntrega=it=>it.entregaId?`id:${it.entregaId}`:`legado:${normalizarFornecedor(it.fornecedor)}:${chaveDia(it)}`;
+  const entregasPorChave=new Map();
+  recebidoDatas.forEach(it=>{
+    const chave=chaveEntrega(it);
+    if(!entregasPorChave.has(chave))entregasPorChave.set(chave,{chave,fornecedor:it.fornecedor,dt:it.dt,materiais:[]});
+    entregasPorChave.get(chave).materiais.push(it);
+  });
+  const entregas=[...entregasPorChave.values()];
   const card={border:"1px solid #355463",background:"#142a36",borderRadius:10,padding:16};
   const entrada={width:"100%",boxSizing:"border-box",padding:10,marginTop:5,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"};
   const botaoModo=(valor,rotulo)=><button type="button" aria-pressed={modo===valor} onClick={()=>mudarModo(valor)} style={{padding:"11px 18px",borderRadius:7,border:modo===valor?"1px solid #55B9B0":"1px solid #355463",background:modo===valor?"#1C514F":"#10222c",color:"#EAF7F7",fontWeight:modo===valor?750:500,cursor:"pointer"}}>{rotulo}</button>;
@@ -279,7 +289,7 @@ function DashboardCompras() {
       </div>
     </>:<>
       <div style={{...card,marginBottom:16}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",marginBottom:12}}><div><h3 style={{fontSize:17,margin:0}}>Análise detalhada por fornecedor</h3><p style={{fontSize:12,color:"#A5C4CA",margin:"6px 0 0"}}>Todos os fornecedores filtrados · contagens por linha de produto</p></div><label style={{fontSize:12}}>Ordenar por <select value={ordenacao} onChange={e=>setOrdenacao(e.target.value)} style={{...entrada,width:"auto",marginLeft:7}}><option value="ocorrencias">Mais ocorrências</option><option value="programados">Maior volume</option><option value="nome">Nome</option></select></label></div>
-        <div style={{overflowX:"auto"}}><table style={tabelaEstilo}><thead><tr><th style={{...th,textAlign:"left"}}>Fornecedor</th><th style={th}>Programados</th><th style={th}>Recebidos</th><th style={th}>Pendentes</th><th style={th}>Atrasos</th><th style={th}>Divergências</th><th style={th}>Recebimento %</th><th style={th}>Recebidos no período*</th></tr></thead><tbody>
+        <div style={{overflowX:"auto"}}><table style={tabelaEstilo}><thead><tr><th style={{...th,textAlign:"left"}}>Fornecedor</th><th style={th}>Programados</th><th style={th}>Itens recebidos</th><th style={th}>Pendentes</th><th style={th}>Atrasos</th><th style={th}>Divergências</th><th style={th}>Recebimento %</th><th style={th}>Recebidos no período*</th></tr></thead><tbody>
           {fornecedoresOrdenados.map(f=><tr key={f.nome}><td style={{...td,textAlign:"left",fontWeight:600}}>{f.nome}</td><td style={td}>{f.programados}</td><td style={td}>{f.recebidos}</td><td style={td}>{f.pendentes}</td><td style={{...td,color:"#F5A45D"}}>{f.atrasos}</td><td style={{...td,color:"#65A9EE"}}>{f.divergencias}</td><td style={td}>{f.programados?(100*f.recebidos/f.programados).toFixed(1):"0,0"}%</td><td style={td}>{f.recebidosPeriodo}</td></tr>)}
           <tr style={{background:"#1B3945",fontWeight:750}}><td style={{...td,textAlign:"left"}}>TOTAL</td><td style={td}>{selecionados.length}</td><td style={td}>{recebidos.length}</td><td style={td}>{pendentes.length}</td><td style={td}>{contadores[1].valor}</td><td style={td}>{contadores[2].valor}</td><td style={td}>{selecionados.length?(100*recebidos.length/selecionados.length).toFixed(1):"0,0"}%</td><td style={td}>{recebidosPeriodo.length}</td></tr>
         </tbody></table></div><p style={{fontSize:12,color:"#A5C4CA",marginTop:12}}>* Somente recebimentos com data registrada, respeitando os filtros de datas e período. Os demais números representam a situação atual das programações.</p>
@@ -291,16 +301,26 @@ function DashboardCompras() {
         <select value={periodo} onChange={e=>setPeriodo(e.target.value)} style={{...entrada,width:"auto",margin:0}}><option value="todos">Todo o histórico</option><option value="30">Últimos 30 dias</option><option value="7">Últimos 7 dias</option></select>
       </div>
       {(()=>{
-        const diaChave=it=>`${it.dt.getFullYear()}-${String(it.dt.getMonth()+1).padStart(2,"0")}-${String(it.dt.getDate()).padStart(2,"0")}`;
+        const diaChave=it=>chaveDia(it);
         const mesChave=it=>diaChave(it).slice(0,7);
         const semanaNumero=it=>Math.floor((it.dt.getDate()-1)/7)+1;
         const semanaChave=it=>`${mesChave(it)}-S${semanaNumero(it)}`;
-        const agruparRecebidos=fn=>Object.entries(recebidoDatas.reduce((acc,it)=>{const chave=fn(it);(acc[chave]??=[]).push(it);return acc},{})).sort((a,b)=>b[0].localeCompare(a[0]));
-        const secoes=[{nome:"Diário",itens:agruparRecebidos(diaChave),rotulo:k=>k.split("-").reverse().join("/")},{nome:"Semanal",itens:agruparRecebidos(semanaChave),rotulo:k=>{const [ano,mes,sem]=k.split("-");const n=Number(sem.slice(1));const inicio=(n-1)*7+1;const ultimo=new Date(Number(ano),Number(mes),0).getDate();return `Semana ${n} · ${String(inicio).padStart(2,"0")} a ${String(Math.min(n*7,ultimo)).padStart(2,"0")}/${mes}/${ano}`;}},{nome:"Mensal",itens:agruparRecebidos(mesChave),rotulo:k=>{const [ano,mes]=k.split("-");return `${new Date(Number(ano),Number(mes)-1,1).toLocaleDateString("pt-BR",{month:"long"})} de ${ano}`;}}];
-        const detalheTabela=lista=><div style={{overflowX:"auto",marginTop:10}}><table style={tabelaEstilo}><thead><tr><th style={{...th,textAlign:"left"}}>Fornecedor</th><th style={{...th,textAlign:"left"}}>Matéria-prima</th><th style={th}>Quantidade recebida</th><th style={th}>Data</th></tr></thead><tbody>{lista.slice().sort((a,b)=>b.dt-a.dt).map((it,i)=><tr key={`${it.id||it.produto}-${i}`}><td style={{...td,textAlign:"left"}}>{it.fornecedor}</td><td style={{...td,textAlign:"left"}}>{it.produto||"Não informada"}</td><td style={td}>{it.quantidade||"Não informada"}</td><td style={td}>{it.dt.toLocaleDateString("pt-BR")}</td></tr>)}</tbody></table></div>;
-        return <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,290px),1fr))",gap:16}}>{secoes.map(sec=><div key={sec.nome} style={{minWidth:0}}><h4 style={{fontSize:14,margin:"0 0 12px"}}>Por {sec.nome.toLowerCase()}</h4>{sec.itens.length?sec.itens.map(([chave,lista])=>{const id=`${sec.nome}-${chave}`,aberto=!!historicoAberto[id];const fornecedoresUnicos=new Set(lista.map(it=>it.fornecedor)).size;return <div key={id} style={{border:"1px solid #355463",borderRadius:8,padding:11,marginBottom:9,background:"#10242e"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}><div><div style={{fontSize:13,fontWeight:650}}>{sec.rotulo(chave)}</div><small style={{color:"#A5C4CA"}}>{lista.length} recebido{lista.length!==1?"s":""}</small></div><button type="button" aria-expanded={aberto} onClick={()=>setHistoricoAberto(prev=>({...prev,[id]:!prev[id]}))} style={{padding:"7px 10px",borderRadius:6,border:"1px solid #4A8790",background:aberto?"#235a61":"#17343e",color:"#e8f6f7",cursor:"pointer"}}>{aberto?"Ocultar ▲":"Detalhes ▼"}</button></div>{aberto&&<div style={{marginTop:10,borderTop:"1px solid #355463",paddingTop:8}}>{sec.nome!=="Diário"&&<p style={{fontSize:12,color:"#A5C4CA",margin:"0 0 6px"}}>{fornecedoresUnicos} fornecedor{fornecedoresUnicos!==1?"es":""} · Recebimentos por fornecedor: {Object.entries(lista.reduce((acc,it)=>{acc[it.fornecedor]=(acc[it.fornecedor]||0)+1;return acc},{})).map(([f,n])=>`${f}: ${n}`).join(" · ")}</p>}{detalheTabela(lista)}</div>}</div>;}):<p style={{fontSize:13,color:"#9DBBC0"}}>Nenhum material recebido no período.</p>}</div>)}</div>;
+        const agruparEntregas=fn=>Object.entries(entregas.reduce((acc,ent)=>{const chave=fn(ent);(acc[chave]??=[]).push(ent);return acc},{})).sort((a,b)=>b[0].localeCompare(a[0]));
+        const secoes=[{nome:"Diário",itens:agruparEntregas(diaChave),rotulo:k=>k.split("-").reverse().join("/")},{nome:"Semanal",itens:agruparEntregas(semanaChave),rotulo:k=>{const [ano,mes,sem]=k.split("-");const n=Number(sem.slice(1));const inicio=(n-1)*7+1;const ultimo=new Date(Number(ano),Number(mes),0).getDate();return `Semana ${n} · ${String(inicio).padStart(2,"0")} a ${String(Math.min(n*7,ultimo)).padStart(2,"0")}/${mes}/${ano}`;}},{nome:"Mensal",itens:agruparEntregas(mesChave),rotulo:k=>{const [ano,mes]=k.split("-");return `${new Date(Number(ano),Number(mes)-1,1).toLocaleDateString("pt-BR",{month:"long"})} de ${ano}`;}}];
+        const detalhes=lista=><div style={{marginTop:10}}>
+          {Object.entries(lista.reduce((acc,e)=>{(acc[e.fornecedor]??=[]).push(e);return acc},{})).map(([fornecedor,entregasFornecedor])=><div key={fornecedor} style={{marginBottom:14}}>
+            <p style={{fontWeight:700,fontSize:13,color:"#9CE0D5",margin:"8px 0"}}>{fornecedor} · {entregasFornecedor.length} entrega{entregasFornecedor.length!==1?"s":""} recebida{entregasFornecedor.length!==1?"s":""}</p>
+            {entregasFornecedor.map(ent=><div key={ent.chave} style={{marginBottom:10,border:"1px solid #34505e",borderRadius:6,padding:8}}>
+              <small style={{color:"#B8D1D5"}}>{ent.dt.toLocaleDateString("pt-BR")} · 1 entrega · {ent.materiais.length} linha{ent.materiais.length!==1?"s":""} de material</small>
+              <div style={{overflowX:"auto",marginTop:7}}><table style={{...tabelaEstilo,minWidth:320}}><thead><tr><th style={{...th,textAlign:"left"}}>Matéria-prima</th><th style={th}>Quantidade</th><th style={th}>NF</th></tr></thead><tbody>
+                {ent.materiais.map((it,i)=><tr key={`${it.id||it.produto}-${i}`}><td style={{...td,textAlign:"left"}}>{it.produto||"Não informada"}</td><td style={td}>{it.quantidade||"Não informada"}</td><td style={td}>{it.nf||"—"}</td></tr>)}
+              </tbody></table></div>
+            </div>)}
+          </div>)}
+        </div>;
+        return <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,290px),1fr))",gap:16}}>{secoes.map(sec=><div key={sec.nome} style={{minWidth:0}}><h4 style={{fontSize:14,margin:"0 0 12px"}}>Por {sec.nome.toLowerCase()}</h4>{sec.itens.length?sec.itens.map(([chave,lista])=>{const id=`${sec.nome}-${chave}`,aberto=!!historicoAberto[id];return <div key={id} style={{border:"1px solid #355463",borderRadius:8,padding:11,marginBottom:9,background:"#10242e"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}><div><div style={{fontSize:13,fontWeight:650}}>{sec.rotulo(chave)}</div><small style={{color:"#A5C4CA"}}>{lista.length} entrega{lista.length!==1?"s":""} recebida{lista.length!==1?"s":""} · {lista.reduce((n,e)=>n+e.materiais.length,0)} materiais (linhas)</small></div><button type="button" aria-expanded={aberto} onClick={()=>setHistoricoAberto(prev=>({...prev,[id]:!prev[id]}))} style={{padding:"7px 10px",borderRadius:6,border:"1px solid #4A8790",background:aberto?"#235a61":"#17343e",color:"#e8f6f7",cursor:"pointer"}}>{aberto?"Ocultar ▲":"Detalhes ▼"}</button></div>{aberto&&<div style={{marginTop:10,borderTop:"1px solid #355463",paddingTop:8}}>{detalhes(lista)}</div>}</div>;}):<p style={{fontSize:13,color:"#9DBBC0"}}>Nenhuma entrega recebida no período.</p>}</div>)}</div>;
       })()}
-      <p style={{fontSize:11,color:"#9DBBC0",margin:"12px 0 0"}}>Semanas do mês: 1 (dias 1–7), 2 (8–14), 3 (15–21), 4 (22–28) e 5 (29–fim). Cada linha corresponde a um item recebido; entregas com múltiplos itens podem aparecer mais de uma vez.</p>
+      <p style={{fontSize:11,color:"#9DBBC0",margin:"12px 0 0"}}>Semanas do mês: 1 (dias 1–7), 2 (8–14), 3 (15–21), 4 (22–28) e 5 (29–fim). Cada chegada do fornecedor conta como uma entrega, independentemente de notas fiscais, materiais ou pontualidade. Dados antigos sem identificação de entrega são agrupados por fornecedor e data.</p>
     </div>
     <p style={{fontSize:12,color:"#A5C4CA",marginTop:14}}>Painel de leitura: não altera programações, históricos ou estoque. Os status de atraso e divergência são informados manualmente; datas vencidas não são reclassificadas automaticamente. Para refletir novos salvamentos, clique em Atualizar.</p>
   </section>;
