@@ -217,7 +217,7 @@ function DashboardCompras() {
   const card={border:"1px solid #355463",background:"#142a36",borderRadius:10,padding:16};
   const bar=(nome,valor,limite,cor)=> <div key={nome} style={{display:"grid",gridTemplateColumns:"minmax(100px,190px) 1fr 40px",gap:12,alignItems:"center",marginBottom:12,fontSize:13}}><span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={nome}>{nome}</span><div style={{height:14,background:"#263d48",borderRadius:5,overflow:"hidden"}}><div style={{height:"100%",width:`${100*valor/Math.max(1,limite)}%`,background:cor,borderRadius:5}}/></div><strong style={{textAlign:"right"}}>{valor}</strong></div>;
   return <section className="minimal-panel" style={{overflow:"hidden"}}>
-    <div className="minimal-panel-head"><div><h2>Dashboard de Compras</h2><p>Indicadores somente para consulta · dados da última versão salva em Compras e Entregas.</p></div><button type="button" onClick={atualizarDashboard} disabled={carregando}>Atualizar</button></div>
+    <div className="minimal-panel-head"><div><h2>Dashboard de Recebimentos</h2><p>Indicadores somente para consulta · dados da última versão salva em Compras e Entregas.</p></div><button type="button" onClick={atualizarDashboard} disabled={carregando}>Atualizar</button></div>
     {erro&&<p role="alert" style={{color:"#f5aa9b"}}>Não foi possível consultar o Supabase: {erro}</p>}
     <p style={{color:"#a5c4ca",fontSize:12,marginBottom:18}}>{carregando?"Carregando indicadores...":versao?`Versão ${versao.versao} · salva em ${new Date(versao.criado_em).toLocaleString("pt-BR")}`:"Nenhuma programação salva ainda."}</p>
     <div style={card}><h3 style={{fontSize:16,margin:"0 0 12px"}}>Filtros do dashboard</h3><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12}}>
@@ -1113,7 +1113,7 @@ export default function Home() {
               <div className="emerald-sidebar-brand command-brand minimal-brand">ROMA <span>WMS</span><small>GESTÃO DE ALMOXARIFADO</small></div>
               <div className="emerald-sidebar-label"><span className="signature-label-line"/> CENTRAL OPERACIONAL</div>
               <nav className="emerald-menu" aria-label="Seções do almoxarifado">
-                {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"],["inventario","☷","Inventário"],["compras","▦","Compras e Entregas"],["dashboard_compras","▥","Dashboard de Compras"]].map(([id,icon,label]) => (
+                {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"],["inventario","☷","Inventário"],["compras","▦","Compras e Entregas"],["dashboard_compras","▥","Dashboard de Recebimentos"]].map(([id,icon,label]) => (
                   <button type="button" key={id} className={`emerald-menu-item ${aba === id ? "is-active" : ""}`} onClick={() => setAba(id)} aria-current={aba === id ? "page" : undefined}><span aria-hidden="true">{icon}</span>{label}</button>
                 ))}
               </nav>
@@ -1121,7 +1121,7 @@ export default function Home() {
             </aside>
             <div className="emerald-content">
               <div className="minimal-top">
-                <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário",compras:"Compras e Entregas",dashboard_compras:"Dashboard de Compras"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
+                <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário",compras:"Compras e Entregas",dashboard_compras:"Dashboard de Recebimentos"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
                 <div className="minimal-tools"><span className="minimal-connected">● Conectado</span><button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
               </div>
               {aba === "compras" && <ComprasEntregas />}
@@ -1350,7 +1350,7 @@ export default function Home() {
                 </div>
                 <p style={{ color: "#a7cbd8", fontSize: 14, marginTop: 14 }}>A planta indica a organização por setores. A correspondência de cada produto com a gaiola e seu saldo físico depende dos vínculos e saldos registrados no Supabase; este mapa não altera o banco.</p>
               </section>
-            ) : (
+            ) : aba === "enderecos" ? (
               <section>
                 <div className="roma-kicker">Módulo 02 / localização</div><h2>Mapa de endereçamento</h2>
                 <p>Endereços cadastrados: <strong>{enderecos.length}</strong> · Confirmados: <strong>{enderecos.filter(e => e.confirmado === true).length}</strong> · Vínculos confirmados: <strong>{vinculos.filter(v => v.situacao === "confirmado").length}</strong></p>
@@ -1420,7 +1420,7 @@ export default function Home() {
                   </article>;
                 })}
               </section>
-            )}
+            ) : null}
             </div>
           </section>
         )}
