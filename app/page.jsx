@@ -383,10 +383,10 @@ function ComprasEntregas() {
         <button type="button" style={btn} disabled={ocupado||alterado||v.versao===versaoAtual} onClick={()=>restaurar(v)}>Restaurar</button>
       </div>)}</div>
     </div>}
-    {subaba!=="versoes"&&<><p style={{fontSize:13,color:"#a7d8d4",marginBottom:10}}>{subaba==="recebimentos"?`Histórico de recebimentos: fornecedor, matéria-prima, quantidade, data e hora. Use os filtros acima para localizar registros.`:"Fornecedor, previsão, ordem de compra e transportadora aparecem em cada linha para facilitar a consulta."} Role a tabela para a direita para ver NF, status, observações e ações.</p>
+    {subaba!=="versoes"&&<><p style={{fontSize:13,color:"#a7d8d4",marginBottom:10}}>{subaba==="recebimentos"?`Histórico de recebimentos: fornecedor, matéria-prima, quantidade, número da NF, data e hora. Use os filtros acima para localizar registros.`:"Fornecedor, previsão, ordem de compra e transportadora aparecem em cada linha para facilitar a consulta."} {subaba==="programacoes"?"Role a tabela para a direita para ver NF, status, observações e ações.":""}</p>
     {subaba==="recebimentos" ? <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto",border:"1px solid #34505e",borderRadius:6}}>
       <table style={{width:"100%",minWidth:780,borderCollapse:"collapse",tableLayout:"auto"}}>
-        <thead><tr>{["FORNECEDOR","MATÉRIA-PRIMA / PRODUTO","QUANTIDADE","DATA DO RECEBIMENTO","HORA","AÇÃO"].map(t=><th key={t} style={{...th,textAlign:"left",padding:12}}>{t}</th>)}</tr></thead>
+        <thead><tr>{["FORNECEDOR","MATÉRIA-PRIMA / PRODUTO","QUANTIDADE","Nº NF","DATA DO RECEBIMENTO","HORA","AÇÃO"].map(t=><th key={t} style={{...th,textAlign:"left",padding:12}}>{t}</th>)}</tr></thead>
         <tbody>{visiveis.flatMap(g=>g.itens.map(it=>{
           const dt=it.recebidoEm?new Date(it.recebidoEm):null;
           const valida=dt&&!Number.isNaN(dt.getTime());
@@ -394,12 +394,13 @@ function ComprasEntregas() {
             <td style={{...cell,padding:12,fontWeight:700,color:"#a8e6df"}}>{g.fornecedor||"Não informado"}</td>
             <td style={{...cell,padding:12}}>{it.produto||"Não informado"}</td>
             <td style={{...cell,padding:12,whiteSpace:"nowrap"}}>{it.quantidade||"Não informada"}</td>
+            <td style={{...cell,padding:12,whiteSpace:"nowrap"}}>{String(it.nf||"").trim()||"—"}</td>
             <td style={{...cell,padding:12,whiteSpace:"nowrap"}}>{valida?dt.toLocaleDateString("pt-BR"):"Não registrada"}</td>
             <td style={{...cell,padding:12,whiteSpace:"nowrap"}}>{valida?dt.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):"Não registrada"}</td>
             <td style={{...cell,padding:12}}><button type="button" style={{...btn,padding:"7px 9px",fontSize:12,whiteSpace:"nowrap"}} disabled={ocupado} onClick={()=>reverterRecebimento(g,it)}>Reverter recebimento</button></td>
           </tr>;
         }))}
-        {!visiveis.length&&<tr><td colSpan={6} style={{...cell,padding:20,textAlign:"center"}}>Nenhum recebimento encontrado. Confira o campo de pesquisa.</td></tr>}
+        {!visiveis.length&&<tr><td colSpan={7} style={{...cell,padding:20,textAlign:"center"}}>Nenhum recebimento encontrado. Confira o campo de pesquisa.</td></tr>}
         </tbody>
       </table>
     </div> : <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto"}}>
