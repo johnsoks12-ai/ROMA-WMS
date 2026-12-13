@@ -240,6 +240,11 @@ function ComprasEntregas() {
   const [filtro,setFiltro]=useState("");
   const [subaba,setSubaba]=useState("programacoes");
   const [filtroStatus,setFiltroStatus]=useState("todos");
+  const [filtroFornecedorReceb,setFiltroFornecedorReceb]=useState("");
+  const [filtroProdutoReceb,setFiltroProdutoReceb]=useState("");
+  const [filtroNfReceb,setFiltroNfReceb]=useState("");
+  const [dataInicioReceb,setDataInicioReceb]=useState("");
+  const [dataFimReceb,setDataFimReceb]=useState("");
   const [versaoAtual,setVersaoAtual]=useState(0);
   async function carregar(){
     if(!supabase)return;
@@ -314,7 +319,25 @@ function ComprasEntregas() {
   const ehRecebido=it=>it.status==="Recebido sem ocorrência";
   const pendentes=grupos.flatMap(g=>g.itens).filter(it=>!ehRecebido(it));
   const contagemStatus={todos:pendentes.length,"Em atraso":pendentes.filter(it=>it.status==="Em atraso").length,"Divergência":pendentes.filter(it=>it.status==="Divergência").length,"A receber":pendentes.filter(it=>it.status==="A receber").length};
-  const visiveis=grupos.map(g=>({...g,itens:g.itens.filter(it=>(subaba==="recebimentos"?ehRecebido(it):!ehRecebido(it))&&(subaba!=="programacoes"||filtroStatus==="todos"||it.status===filtroStatus)&&(!filtro||[g.fornecedor,g.ordem,g.transportadora,g.previsao,it.produto,it.nf,it.status,it.observacao].join(" ").toLowerCase().includes(filtro.toLowerCase())))})).filter(g=>g.itens.length);
+  const visiveis=grupos.map(g=>({...g,itens:g.itens.filter(it=>{
+    if(!(subaba==="recebimentos"?ehRecebido(it):!ehRecebido(it)))return false;
+    if(subaba==="programacoes"&&filtroStatus!=="todos"&&it.status!==filtroStatus)return false;
+    if(filtro&&![g.fornecedor,g.ordem,g.transportadora,g.previsao,it.produto,it.nf,it.status,it.observacao].join(" ").toLocaleLowerCase("pt-BR").includes(filtro.toLocaleLowerCase("pt-BR")))return false;
+    if(subaba==="recebimentos"){
+      if(filtroFornecedorReceb&&!String(g.fornecedor||"").toLocaleLowerCase("pt-BR").includes(filtroFornecedorReceb.trim().toLocaleLowerCase("pt-BR")))return false;
+      if(filtroProdutoReceb&&!String(it.produto||"").toLocaleLowerCase("pt-BR").includes(filtroProdutoReceb.trim().toLocaleLowerCase("pt-BR")))return false;
+      if(filtroNfReceb&&!String(it.nf||"").toLocaleLowerCase("pt-BR").includes(filtroNfReceb.trim().toLocaleLowerCase("pt-BR")))return false;
+      if(dataInicioReceb||dataFimReceb){
+        const dt=it.recebidoEm?new Date(it.recebidoEm):null;
+        if(!dt||Number.isNaN(dt.getTime()))return false;
+        const dia=`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`;
+        if(dataInicioReceb&&dia<dataInicioReceb)return false;
+        if(dataFimReceb&&dia>dataFimReceb)return false;
+      }
+    }
+    return true;
+  })})).filter(g=>g.itens.length);
+  const totalRecebimentosFiltrados=visiveis.reduce((n,g)=>n+g.itens.length,0);
   return <section className="minimal-panel" style={{overflow:"hidden"}}>
     <div className="minimal-panel-head"><div><h2>Controle de compras e entregas</h2><p>Planilha por fornecedor · edição manual · salvamento com versões no Supabase.</p></div><button type="button" onClick={carregar} disabled={ocupado||alterado}>Atualizar</button></div>
     <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap"}}>
@@ -337,6 +360,20 @@ function ComprasEntregas() {
       <button type="button" style={btn} onClick={salvar} disabled={ocupado||!alterado}>Salvar alterações</button>
       <input style={{...input,maxWidth:220}} placeholder="Pesquisar produto / fornecedor" value={filtro} onChange={e=>setFiltro(e.target.value)}/>
     </div>}
+    {subaba==="recebimentos"&&<div style={{background:"#102832",border:"1px solid #355463",borderRadius:6,padding:12,marginBottom:14}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10,marginBottom:10}}>
+        <strong style={{fontSize:13,color:"#c4e6e5"}}>Filtros de recebimentos</strong>
+        <button type="button" style={{...btn,padding:"6px 10px",fontSize:12}} onClick={()=>{setFiltro("");setFiltroFornecedorReceb("");setFiltroProdutoReceb("");setFiltroNfReceb("");setDataInicioReceb("");setDataFimReceb("");}}>Limpar filtros</button>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(160px, 1fr))",gap:10}}>
+        <label style={{fontSize:12}}>Fornecedor<input style={input} value={filtroFornecedorReceb} onChange={e=>setFiltroFornecedorReceb(e.target.value)} placeholder="Ex.: ROMPLAS"/></label>
+        <label style={{fontSize:12}}>Matéria-prima<input style={input} value={filtroProdutoReceb} onChange={e=>setFiltroProdutoReceb(e.target.value)} placeholder="Nome do produto"/></label>
+        <label style={{fontSize:12}}>Número da NF<input style={input} value={filtroNfReceb} onChange={e=>setFiltroNfReceb(e.target.value)} placeholder="Ex.: 12345"/></label>
+        <label style={{fontSize:12}}>Recebido de<input style={input} type="date" value={dataInicioReceb} max={dataFimReceb||undefined} onChange={e=>setDataInicioReceb(e.target.value)}/></label>
+        <label style={{fontSize:12}}>Recebido até<input style={input} type="date" value={dataFimReceb} min={dataInicioReceb||undefined} onChange={e=>setDataFimReceb(e.target.value)}/></label>
+      </div>
+      <p style={{fontSize:12,color:"#a7d8d4",margin:"10px 0 0"}}>Exibindo {totalRecebimentosFiltrados} recebimento(s) com os filtros selecionados. Os filtros não alteram os dados salvos.</p>
+    </div>}
     {subaba!=="versoes"&&<p style={{color:alterado?"#f9d47d":"#89d5c5",fontSize:13}}>{alterado?"Alterações ainda não salvas.":"Versão atual: "+versaoAtual}{ocupado?" · Processando...":""}</p>}
     {mensagem&&<p role="status" style={{color:"#f9d47d"}}>{mensagem}</p>}
     {subaba==="versoes"&&<div style={{background:"#102832",border:"1px solid #355463",padding:12,marginBottom:16}}>
@@ -346,7 +383,7 @@ function ComprasEntregas() {
         <button type="button" style={btn} disabled={ocupado||alterado||v.versao===versaoAtual} onClick={()=>restaurar(v)}>Restaurar</button>
       </div>)}</div>
     </div>}
-    {subaba!=="versoes"&&<><p style={{fontSize:13,color:"#a7d8d4",marginBottom:10}}>{subaba==="recebimentos"?`Exibindo ${grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)} produtos recebidos. Fornecedor, matéria-prima, quantidade, data e hora ficam visíveis na tabela resumida.`:"Fornecedor, previsão, ordem de compra e transportadora aparecem em cada linha para facilitar a consulta."} Role a tabela para a direita para ver NF, status, observações e ações.</p>
+    {subaba!=="versoes"&&<><p style={{fontSize:13,color:"#a7d8d4",marginBottom:10}}>{subaba==="recebimentos"?`Histórico de recebimentos: fornecedor, matéria-prima, quantidade, data e hora. Use os filtros acima para localizar registros.`:"Fornecedor, previsão, ordem de compra e transportadora aparecem em cada linha para facilitar a consulta."} Role a tabela para a direita para ver NF, status, observações e ações.</p>
     {subaba==="recebimentos" ? <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto",border:"1px solid #34505e",borderRadius:6}}>
       <table style={{width:"100%",minWidth:780,borderCollapse:"collapse",tableLayout:"auto"}}>
         <thead><tr>{["FORNECEDOR","MATÉRIA-PRIMA / PRODUTO","QUANTIDADE","DATA DO RECEBIMENTO","HORA","AÇÃO"].map(t=><th key={t} style={{...th,textAlign:"left",padding:12}}>{t}</th>)}</tr></thead>
