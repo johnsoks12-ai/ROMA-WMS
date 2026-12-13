@@ -178,6 +178,9 @@ function DashboardCompras() {
   const [erro,setErro]=useState("");
   const [periodo,setPeriodo]=useState("todos");
   const [pesquisa,setPesquisa]=useState("");
+  const [produtoBusca,setProdutoBusca]=useState("");
+  const [dataInicio,setDataInicio]=useState("");
+  const [dataFim,setDataFim]=useState("");
   async function atualizarDashboard(){
     setCarregando(true);setErro("");
     try {
@@ -192,8 +195,9 @@ function DashboardCompras() {
   useEffect(()=>{atualizarDashboard()},[]);
   const todos=grupos.flatMap(g=>(g.itens||[]).map(it=>({...it,fornecedor:g.fornecedor||"Sem fornecedor",previsao:g.previsao||""})));
   const statusNome=it=>it.status||"A receber";
-  const recebidos=todos.filter(it=>statusNome(it)==="Recebido sem ocorrência");
-  const pendentes=todos.filter(it=>statusNome(it)!=="Recebido sem ocorrência");
+  const selecionados=todos.filter(it=>(!pesquisa||it.fornecedor.toLocaleLowerCase("pt-BR").includes(pesquisa.toLocaleLowerCase("pt-BR")))&&(!produtoBusca||String(it.produto||"").toLocaleLowerCase("pt-BR").includes(produtoBusca.toLocaleLowerCase("pt-BR"))));
+  const recebidos=selecionados.filter(it=>statusNome(it)==="Recebido sem ocorrência");
+  const pendentes=selecionados.filter(it=>statusNome(it)!=="Recebido sem ocorrência");
   const contadores=[
     {nome:"A receber",valor:pendentes.filter(it=>statusNome(it)==="A receber").length,cor:"#70b8d4"},
     {nome:"Em atraso",valor:pendentes.filter(it=>statusNome(it)==="Em atraso").length,cor:"#ed9b81"},
@@ -203,9 +207,10 @@ function DashboardCompras() {
   const max=Math.max(1,...contadores.map(x=>x.valor));
   const hoje=new Date();
   const inicioPeriodo=periodo==="7"?new Date(hoje.getTime()-7*86400000):periodo==="30"?new Date(hoje.getTime()-30*86400000):null;
-  const recebidosPeriodo=recebidos.filter(it=>{const d=it.recebidoEm?new Date(it.recebidoEm):null;return d&&!isNaN(d.getTime())&&(!inicioPeriodo||d>=inicioPeriodo)&&d<=hoje;});
+  const recebidosPeriodo=recebidos.filter(it=>{const d=it.recebidoEm?new Date(it.recebidoEm):null;return d&&!isNaN(d.getTime())&&(!inicioPeriodo||d>=inicioPeriodo)&&(!dataInicio||it.recebidoEm.slice(0,10)>=dataInicio)&&(!dataFim||it.recebidoEm.slice(0,10)<=dataFim)&&d<=hoje;});
   const agrupar=(lista,fn)=>Object.entries(lista.reduce((acc,it)=>{const k=fn(it);acc[k]=(acc[k]||0)+1;return acc;},{})).sort((a,b)=>b[1]-a[1]);
-  const porFornecedor=agrupar(todos.filter(it=>!pesquisa||it.fornecedor.toLowerCase().includes(pesquisa.toLowerCase())),it=>it.fornecedor);
+  const porFornecedor=agrupar(selecionados,it=>it.fornecedor);
+  const recebidosFornecedor=agrupar(recebidosPeriodo,it=>it.fornecedor);
   const recebidoDatas=recebidosPeriodo.map(it=>({...it,dt:new Date(it.recebidoEm)}));
   const porMes=agrupar(recebidoDatas,it=>`${it.dt.getFullYear()}-${String(it.dt.getMonth()+1).padStart(2,"0")}`).sort((a,b)=>a[0].localeCompare(b[0]));
   const porSemana=agrupar(recebidoDatas,it=>{const d=new Date(it.dt);const dia=(d.getDay()+6)%7;d.setDate(d.getDate()-dia);return d.toLocaleDateString("pt-BR");}).sort((a,b)=>{const dt=v=>{const [d,m,y]=v[0].split("/");return new Date(+y,+m-1,+d)};return dt(a)-dt(b)});
@@ -215,16 +220,23 @@ function DashboardCompras() {
     <div className="minimal-panel-head"><div><h2>Dashboard de Compras</h2><p>Indicadores somente para consulta · dados da última versão salva em Compras e Entregas.</p></div><button type="button" onClick={atualizarDashboard} disabled={carregando}>Atualizar</button></div>
     {erro&&<p role="alert" style={{color:"#f5aa9b"}}>Não foi possível consultar o Supabase: {erro}</p>}
     <p style={{color:"#a5c4ca",fontSize:12,marginBottom:18}}>{carregando?"Carregando indicadores...":versao?`Versão ${versao.versao} · salva em ${new Date(versao.criado_em).toLocaleString("pt-BR")}`:"Nenhuma programação salva ainda."}</p>
+    <div style={card}><h3 style={{fontSize:16,margin:"0 0 12px"}}>Filtros do dashboard</h3><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12}}>
+      <label style={{fontSize:12}}>Fornecedor<input aria-label="Filtrar fornecedor" value={pesquisa} onChange={e=>setPesquisa(e.target.value)} placeholder="Ex.: ROMPLAS" style={{width:"100%",boxSizing:"border-box",padding:10,marginTop:5,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"}}/></label>
+      <label style={{fontSize:12}}>Matéria-prima<input aria-label="Filtrar matéria-prima" value={produtoBusca} onChange={e=>setProdutoBusca(e.target.value)} placeholder="Nome do produto" style={{width:"100%",boxSizing:"border-box",padding:10,marginTop:5,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"}}/></label>
+      <label style={{fontSize:12}}>Recebido de<input type="date" value={dataInicio} onChange={e=>setDataInicio(e.target.value)} style={{width:"100%",boxSizing:"border-box",padding:10,marginTop:5,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"}}/></label>
+      <label style={{fontSize:12}}>Recebido até<input type="date" value={dataFim} onChange={e=>setDataFim(e.target.value)} style={{width:"100%",boxSizing:"border-box",padding:10,marginTop:5,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"}}/></label>
+    </div><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,marginTop:12,flexWrap:"wrap"}}><small style={{color:"#a5c4ca"}}>Fornecedor e matéria-prima filtram todos os indicadores; datas filtram apenas os relatórios de recebimentos.</small><button type="button" onClick={()=>{setPesquisa("");setProdutoBusca("");setDataInicio("");setDataFim("");setPeriodo("todos")}}>Limpar filtros</button></div></div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(165px,1fr))",gap:12,marginBottom:20}}>
       {contadores.map(c=><div key={c.nome} style={card}><div style={{fontSize:13,color:"#b4cbd0"}}>{c.nome}</div><div style={{fontSize:32,fontWeight:750,color:c.cor,marginTop:6}}>{c.valor}</div><div style={{fontSize:11,color:"#93afb7"}}>Produtos / linhas</div></div>)}
     </div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(280px,1fr))",gap:16,marginBottom:18}}>
-      <div style={card}><h3 style={{fontSize:16,margin:"0 0 18px"}}>Situação das programações</h3>{contadores.map(c=>bar(c.nome,c.valor,max,c.cor))}<p style={{fontSize:12,color:"#9dbbc0",marginTop:14}}>Total de {todos.length} linhas registradas. O status é manual; datas vencidas não são reclassificadas automaticamente.</p></div>
-      <div style={card}><h3 style={{fontSize:16,margin:"0 0 18px"}}>Fornecedores com programações</h3><input value={pesquisa} onChange={e=>setPesquisa(e.target.value)} placeholder="Filtrar fornecedor" style={{width:"100%",boxSizing:"border-box",padding:10,marginBottom:14,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"}}/>{porFornecedor.length?porFornecedor.slice(0,12).map(([nome,n])=>bar(nome,n,porFornecedor[0][1],"#59bcb4")):<p>Nenhum fornecedor encontrado.</p>}</div>
+      <div style={card}><h3 style={{fontSize:16,margin:"0 0 18px"}}>Situação das programações</h3>{contadores.map(c=>bar(c.nome,c.valor,max,c.cor))}<p style={{fontSize:12,color:"#9dbbc0",marginTop:14}}>Exibindo {selecionados.length} de {todos.length} linhas registradas. O status é manual; datas vencidas não são reclassificadas automaticamente.</p></div>
+      <div style={card}><h3 style={{fontSize:16,margin:"0 0 18px"}}>Fornecedores com programações</h3>{porFornecedor.length?porFornecedor.slice(0,12).map(([nome,n])=>bar(nome,n,porFornecedor[0][1],"#59bcb4")):<p>Nenhum fornecedor encontrado.</p>}</div>
     </div>
     <div style={card}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",marginBottom:16}}><div><h3 style={{fontSize:16,margin:0}}>Recebimentos por período</h3><p style={{fontSize:12,color:"#9dbbc0",marginTop:6}}>Somente recebimentos com data registrada. Contagem por linha de produto.</p></div><select value={periodo} onChange={e=>setPeriodo(e.target.value)} style={{padding:9,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"}}><option value="todos">Todo o histórico</option><option value="30">Últimos 30 dias</option><option value="7">Últimos 7 dias</option></select></div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(250px,1fr))",gap:22}}><div><h4 style={{margin:"0 0 14px",fontSize:13}}>Semanal</h4>{porSemana.length?porSemana.map(([k,n])=>bar(k,n,Math.max(...porSemana.map(x=>x[1])),"#67c4bb")):<p style={{fontSize:13,color:"#9dbbc0"}}>Sem recebimentos datados no período.</p>}</div><div><h4 style={{margin:"0 0 14px",fontSize:13}}>Mensal</h4>{porMes.length?porMes.map(([k,n])=>bar(k,n,Math.max(...porMes.map(x=>x[1])),"#82a8df")):<p style={{fontSize:13,color:"#9dbbc0"}}>Sem recebimentos datados no período.</p>}</div></div>
     </div>
+    <div style={{...card,marginTop:16}}><h3 style={{fontSize:16,margin:"0 0 12px"}}>Recebimentos por fornecedor</h3><p style={{fontSize:12,color:"#9dbbc0"}}>Somente produtos recebidos com data registrada, respeitando os filtros e o período selecionado.</p>{recebidosFornecedor.length?recebidosFornecedor.map(([nome,n])=>bar(nome,n,recebidosFornecedor[0][1],"#67c4bb")):<p style={{fontSize:13,color:"#9dbbc0"}}>Nenhum recebimento encontrado para os filtros.</p>}</div>
     <p style={{fontSize:12,color:"#a5c4ca",marginTop:16}}>Painel de leitura: não altera programações, históricos ou estoque. Para refletir novos salvamentos, clique em Atualizar.</p>
   </section>;
 }
