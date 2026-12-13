@@ -171,6 +171,38 @@ function importarProgramacaoOriginal(){
 }
 
 
+
+// Exportação XLSX real, sem dependências externas (arquivo ZIP com XML OpenXML).
+function romaXlsxDownload(nome,abas){
+  const enc=new TextEncoder();
+  const esc=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+  const bytes=x=>enc.encode(x);
+  const files=[];
+  const add=(name,content)=>files.push({name,data:bytes(content)});
+  const sheets=abas.map((a,i)=>({name:String(a.name).slice(0,31).replace(/[\\/?*\[\]:]/g," ")||`Aba ${i+1}`,rows:a.rows}));
+  add("[Content_Types].xml",`<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`);
+  add("_rels/.rels",`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+  add("xl/workbook.xml",`<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((a,i)=>`<sheet name="${esc(a.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets></workbook>`);
+  add("xl/_rels/workbook.xml.rels",`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}</Relationships>`);
+  const col=i=>{let r="";for(let n=i+1;n;n=Math.floor((n-1)/26))r=String.fromCharCode(65+(n-1)%26)+r;return r};
+  sheets.forEach((a,i)=>add(`xl/worksheets/sheet${i+1}.xml`,`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData>${a.rows.map((row,ri)=>`<row r="${ri+1}">${row.map((v,ci)=>{const ref=`${col(ci)}${ri+1}`;return typeof v==="number"&&Number.isFinite(v)?`<c r="${ref}"><v>${v}</v></c>`:`<c r="${ref}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`}).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${col(Math.max(0,(a.rows[0]||[]).length-1))}${Math.max(1,a.rows.length)}"/></worksheet>`));
+  const crcTable=Array.from({length:256},(_,n)=>{let c=n;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0});
+  const crc=data=>{let c=0xffffffff;for(const b of data)c=crcTable[(c^b)&255]^(c>>>8);return(c^0xffffffff)>>>0};
+  const u16=(a,n)=>{a.push(n&255,(n>>>8)&255)};const u32=(a,n)=>{u16(a,n&65535);u16(a,n>>>16)};
+  const local=[],central=[];
+  for(const f of files){const n=bytes(f.name),size=f.data.length,checksum=crc(f.data),offset=local.length;
+    u32(local,0x04034b50);u16(local,20);u16(local,0x0800);u16(local,0);u16(local,0);u16(local,0);u32(local,checksum);u32(local,size);u32(local,size);u16(local,n.length);u16(local,0);for(const b of n)local.push(b);for(const b of f.data)local.push(b);
+    u32(central,0x02014b50);u16(central,20);u16(central,20);u16(central,0x0800);u16(central,0);u16(central,0);u16(central,0);u32(central,checksum);u32(central,size);u32(central,size);u16(central,n.length);u16(central,0);u16(central,0);u16(central,0);u16(central,0);u32(central,0);u32(central,offset);for(const b of n)central.push(b);
+  }
+  const offset=local.length;local.push(...central);u32(local,0x06054b50);u16(local,0);u16(local,0);u16(local,files.length);u16(local,files.length);u32(local,central.length);u32(local,offset);u16(local,0);
+  const blob=new Blob([new Uint8Array(local)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function romaPdfPrint(titulo,subtitulo,secoes){
+  const esc=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>@page{size:A4 landscape;margin:12mm}body{font:11px Arial,sans-serif;color:#172b38}h1{font-size:20px;margin:0 0 5px}h2{font-size:14px;margin:20px 0 7px}p{color:#526776}table{width:100%;border-collapse:collapse;margin:8px 0;table-layout:auto}th,td{border:1px solid #cbd7df;padding:6px;text-align:left;word-break:break-word}th{background:#e8f2f4}tr{break-inside:avoid}thead{display:table-header-group}</style></head><body><h1>${esc(titulo)}</h1><p>${esc(subtitulo)}</p>${secoes.map(sec=>`<h2>${esc(sec.name)}</h2><table><thead><tr>${(sec.rows[0]||[]).map(x=>`<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${sec.rows.slice(1).map(row=>`<tr>${row.map(x=>`<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>`).join("")}</body></html>`;
+  const janela=window.open("","_blank");if(!janela){alert("Permita pop-ups para gerar o PDF pelo navegador.");return}janela.document.open();janela.document.write(html);janela.document.close();janela.focus();janela.setTimeout(()=>janela.print(),350);
+}
+
 function DashboardCompras() {
   const [grupos,setGrupos]=useState([]);
   const [versao,setVersao]=useState(null);
@@ -184,7 +216,8 @@ function DashboardCompras() {
   const [dataFim,setDataFim]=useState("");
   const [ordenacao,setOrdenacao]=useState("ocorrencias");
   const [historicoAberto,setHistoricoAberto]=useState({});
-  useEffect(()=>{try {const salvo=window.localStorage.getItem("roma_wms_modo_recebimentos");if(salvo==="grafica"||salvo==="detalhada")setModo(salvo)}catch(_){}},[]);
+  const [analiseAgrupamento,setAnaliseAgrupamento]=useState("fornecedor");
+  useEffect(()=>{try {const salvo=window.localStorage.getItem("roma_wms_modo_recebimentos");if(["grafica","detalhada","analitica"].includes(salvo))setModo(salvo)}catch(_){}},[]);
   const mudarModo=v=>{setModo(v);try{window.localStorage.setItem("roma_wms_modo_recebimentos",v)}catch(_){}};
   async function atualizarDashboard(){
     setCarregando(true);setErro("");
@@ -231,7 +264,7 @@ function DashboardCompras() {
   // Uma entrega é uma chegada do fornecedor; linhas de materiais e NFs não aumentam essa contagem.
   // Para dados antigos, fornecedor + data local é a aproximação disponível.
   const chaveDia=it=>`${it.dt.getFullYear()}-${String(it.dt.getMonth()+1).padStart(2,"0")}-${String(it.dt.getDate()).padStart(2,"0")}`;
-  const normalizarFornecedor=nome=>String(nome||"Sem fornecedor").trim().toLocaleUpperCase("pt-BR").replace(/\\s+/g," ");
+  const normalizarFornecedor=nome=>String(nome||"Sem fornecedor").trim().toLocaleUpperCase("pt-BR").replace(/\s+/g," ");
   const chaveEntrega=it=>it.entregaId?`id:${it.entregaId}`:`legado:${normalizarFornecedor(it.fornecedor)}:${chaveDia(it)}`;
   const entregasPorChave=new Map();
   recebidoDatas.forEach(it=>{
@@ -240,6 +273,35 @@ function DashboardCompras() {
     entregasPorChave.get(chave).materiais.push(it);
   });
   const entregas=[...entregasPorChave.values()];
+  // O relatório analítico usa exclusivamente materiais efetivamente recebidos e com data válida.
+  const linhasAnaliticas=entregas.flatMap(ent=>ent.materiais.map(it=>({
+    entrega:ent.chave,fornecedor:ent.fornecedor,data:ent.dt.toLocaleDateString("pt-BR"),
+    material:String(it.produto||"Não informado"),quantidade:String(it.quantidade??""),nf:String(it.nf||""),
+    previsao:String(it.previsao||""),observacao:String(it.observacao||"")
+  })));
+  const resumoFornecedores=Object.values(entregas.reduce((acc,ent)=>{
+    const k=normalizarFornecedor(ent.fornecedor);if(!acc[k])acc[k]={nome:ent.fornecedor,entregas:0,linhas:0,materiais:new Set()};
+    acc[k].entregas++;acc[k].linhas+=ent.materiais.length;ent.materiais.forEach(it=>acc[k].materiais.add(String(it.produto||"Não informado")));return acc;
+  },{})).sort((a,b)=>b.entregas-a.entregas||a.nome.localeCompare(b.nome,"pt-BR"));
+  const resumoMateriais=Object.values(linhasAnaliticas.reduce((acc,it)=>{
+    const k=`${normalizarFornecedor(it.fornecedor)}|${it.material.trim().toLocaleUpperCase("pt-BR")}|${it.quantidade.replace(/[\d.,\s]/g,"").toUpperCase()}`;
+    if(!acc[k])acc[k]={fornecedor:it.fornecedor,material:it.material,unidade:it.quantidade.replace(/[\d.,\s]/g,"").toUpperCase()||"não indicada",linhas:0,quantidadeTotal:0,quantificavel:true};
+    const a=acc[k];a.linhas++;const n=it.quantidade.trim().match(/^([\d.,]+)\s*([^\\d.,]*)$/);
+    if(n){const raw=n[1];const decimal=raw.includes(",")?Number(raw.replace(/\./g,"").replace(",",".")):Number(raw);if(Number.isFinite(decimal))a.quantidadeTotal+=decimal;else a.quantificavel=false;}else a.quantificavel=false;
+    return acc;
+  },{})).sort((a,b)=>a.fornecedor.localeCompare(b.fornecedor,"pt-BR")||a.material.localeCompare(b.material,"pt-BR"));
+  const relatorioAbas=()=>[
+    {name:"Resumo Geral",rows:[["ROMA WMS - RELATÓRIO ANALÍTICO"],["Gerado em",new Date().toLocaleString("pt-BR")],["Fornecedor filtrado",pesquisa||"Todos"],["Matéria-prima filtrada",produtoBusca||"Todas"],["Recebido de",dataInicio||"Sem início"],["Recebido até",dataFim||"Sem fim"],["Período rápido",periodo==="todos"?"Todo o histórico":`Últimos ${periodo} dias`],["Entregas recebidas",entregas.length],["Fornecedores",resumoFornecedores.length],["Linhas de materiais",linhasAnaliticas.length],["Nota","Entregas antigas agrupadas por fornecedor + dia; duas chegadas no mesmo dia podem ser contadas como uma."]]},
+    {name:"Fornecedores",rows:[["Fornecedor","Entregas recebidas","Linhas de materiais","Materiais distintos"],...resumoFornecedores.map(f=>[f.nome,f.entregas,f.linhas,f.materiais.size])]},
+    {name:"Matérias-primas",rows:[["Fornecedor","Matéria-prima","Unidade","Linhas recebidas","Quantidade total (mesma unidade)"],...resumoMateriais.map(m=>[m.fornecedor,m.material,m.unidade,m.linhas,m.quantificavel?Number(m.quantidadeTotal.toFixed(3)):"Não somável (formato livre)"])]},
+    {name:"Recebimentos",rows:[["Data","Fornecedor","ID da entrega (ou agrupamento legado)","Matéria-prima","Quantidade original","NF","Previsão informada","Observação"],...linhasAnaliticas.map(it=>[it.data,it.fornecedor,it.entrega,it.material,it.quantidade,it.nf,it.previsao,it.observacao])]}
+  ];
+  const exportarAnalitico=tipo=>{
+    if(!linhasAnaliticas.length){alert("Não há recebimentos para exportar com os filtros atuais.");return}
+    const abas=relatorioAbas();const data=new Date().toISOString().slice(0,10);
+    if(tipo==="xlsx")romaXlsxDownload(`ROMA_WMS_Recebimentos_${data}.xlsx`,abas);
+    else romaPdfPrint("ROMA WMS — Relatório Analítico de Recebimentos",`Emitido em ${new Date().toLocaleString("pt-BR")} · ${entregas.length} entregas · ${resumoFornecedores.length} fornecedores · ${linhasAnaliticas.length} linhas. PDF: use Salvar como PDF na impressão.`,abas);
+  };
   const card={border:"1px solid #355463",background:"#142a36",borderRadius:10,padding:16};
   const entrada={width:"100%",boxSizing:"border-box",padding:10,marginTop:5,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"};
   const botaoModo=(valor,rotulo)=><button type="button" aria-pressed={modo===valor} onClick={()=>mudarModo(valor)} style={{padding:"11px 18px",borderRadius:7,border:modo===valor?"1px solid #55B9B0":"1px solid #355463",background:modo===valor?"#1C514F":"#10222c",color:"#EAF7F7",fontWeight:modo===valor?750:500,cursor:"pointer"}}>{rotulo}</button>;
@@ -270,7 +332,7 @@ function DashboardCompras() {
     <div className="minimal-panel-head"><div><h2>Dashboard de Recebimentos</h2><p>Indicadores somente para consulta · dados da última versão salva em Compras e Entregas.</p></div><button type="button" onClick={atualizarDashboard} disabled={carregando}>Atualizar</button></div>
     {erro&&<p role="alert" style={{color:"#f5aa9b"}}>Não foi possível consultar o Supabase: {erro}</p>}
     <p style={{color:"#a5c4ca",fontSize:12,marginBottom:14}}>{carregando?"Carregando indicadores...":versao?`Versão ${versao.versao} · salva em ${new Date(versao.criado_em).toLocaleString("pt-BR")}`:"Nenhuma programação salva ainda."}</p>
-    <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}} role="group" aria-label="Modo de visualização do dashboard">{botaoModo("grafica","▥ Visão Gráfica")}{botaoModo("detalhada","☷ Visão Detalhada")}</div>
+    <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}} role="group" aria-label="Modo de visualização do dashboard">{botaoModo("grafica","▥ Visão Gráfica")}{botaoModo("detalhada","☷ Visão Detalhada")}{botaoModo("analitica","▤ Relatório Analítico")}</div>
     <div style={{...card,marginBottom:16}}><h3 style={{fontSize:15,margin:"0 0 12px"}}>Filtros</h3><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12}}>
       <label style={{fontSize:12}}>Fornecedor<input value={pesquisa} onChange={e=>setPesquisa(e.target.value)} placeholder="Ex.: ROMPLAS" style={entrada}/></label>
       <label style={{fontSize:12}}>Matéria-prima<input value={produtoBusca} onChange={e=>setProdutoBusca(e.target.value)} placeholder="Nome do produto" style={entrada}/></label>
@@ -287,12 +349,23 @@ function DashboardCompras() {
         <div style={card}><h3 style={{fontSize:15,margin:"0 0 16px"}}>Situação das programações</h3>{contadores.map(c=><BarraSimples key={c.nome} nome={c.nome} valor={c.valor} limite={Math.max(1,...contadores.map(x=>x.valor))} cor={c.cor}/>)}</div>
         <div style={card}><h3 style={{fontSize:15,margin:"0 0 16px"}}>Volume programado por fornecedor</h3>{fornecedoresOrdenados.length?([...fornecedoresOrdenados].sort((a,b)=>b.programados-a.programados).slice(0,10).map(f=><BarraSimples key={f.nome} nome={f.nome} valor={f.programados} limite={Math.max(1,...fornecedores.map(x=>x.programados))} cor="#59BCB4"/>)):<p>Nenhum fornecedor encontrado.</p>}</div>
       </div>
-    </>:<>
+    </>:modo==="detalhada"?<>
       <div style={{...card,marginBottom:16}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",marginBottom:12}}><div><h3 style={{fontSize:17,margin:0}}>Análise detalhada por fornecedor</h3><p style={{fontSize:12,color:"#A5C4CA",margin:"6px 0 0"}}>Todos os fornecedores filtrados · contagens por linha de produto</p></div><label style={{fontSize:12}}>Ordenar por <select value={ordenacao} onChange={e=>setOrdenacao(e.target.value)} style={{...entrada,width:"auto",marginLeft:7}}><option value="ocorrencias">Mais ocorrências</option><option value="programados">Maior volume</option><option value="nome">Nome</option></select></label></div>
         <div style={{overflowX:"auto"}}><table style={tabelaEstilo}><thead><tr><th style={{...th,textAlign:"left"}}>Fornecedor</th><th style={th}>Programados</th><th style={th}>Itens recebidos</th><th style={th}>Pendentes</th><th style={th}>Atrasos</th><th style={th}>Divergências</th><th style={th}>Recebimento %</th><th style={th}>Recebidos no período*</th></tr></thead><tbody>
           {fornecedoresOrdenados.map(f=><tr key={f.nome}><td style={{...td,textAlign:"left",fontWeight:600}}>{f.nome}</td><td style={td}>{f.programados}</td><td style={td}>{f.recebidos}</td><td style={td}>{f.pendentes}</td><td style={{...td,color:"#F5A45D"}}>{f.atrasos}</td><td style={{...td,color:"#65A9EE"}}>{f.divergencias}</td><td style={td}>{f.programados?(100*f.recebidos/f.programados).toFixed(1):"0,0"}%</td><td style={td}>{f.recebidosPeriodo}</td></tr>)}
           <tr style={{background:"#1B3945",fontWeight:750}}><td style={{...td,textAlign:"left"}}>TOTAL</td><td style={td}>{selecionados.length}</td><td style={td}>{recebidos.length}</td><td style={td}>{pendentes.length}</td><td style={td}>{contadores[1].valor}</td><td style={td}>{contadores[2].valor}</td><td style={td}>{selecionados.length?(100*recebidos.length/selecionados.length).toFixed(1):"0,0"}%</td><td style={td}>{recebidosPeriodo.length}</td></tr>
         </tbody></table></div><p style={{fontSize:12,color:"#A5C4CA",marginTop:12}}>* Somente recebimentos com data registrada, respeitando os filtros de datas e período. Os demais números representam a situação atual das programações.</p>
+      </div>
+    </>:<>
+      <div style={{...card,marginBottom:16}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}><div><h3 style={{margin:0,fontSize:18}}>Relatório Analítico Completo</h3><p style={{fontSize:12,color:"#A5C4CA"}}>Somente recebimentos efetivos · filtros acima aplicados aos dados e às exportações.</p></div><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" onClick={()=>exportarAnalitico("pdf")} style={{padding:"10px 14px",borderRadius:7,background:"#2b4c5a",color:"#fff",border:"1px solid #4a8790",cursor:"pointer"}}>Baixar PDF / Imprimir</button><button type="button" onClick={()=>exportarAnalitico("xlsx")} style={{padding:"10px 14px",borderRadius:7,background:"#22665b",color:"#fff",border:"1px solid #5bbdb0",cursor:"pointer"}}>Baixar Excel (.xlsx)</button></div></div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,margin:"16px 0"}}>{[["Entregas recebidas",entregas.length],["Fornecedores",resumoFornecedores.length],["Linhas de materiais",linhasAnaliticas.length]].map(([rotulo,valor])=><div key={rotulo} style={{border:"1px solid #355463",borderRadius:8,padding:12}}><small style={{color:"#A5C4CA"}}>{rotulo}</small><div style={{fontSize:26,fontWeight:750}}>{valor}</div></div>)}</div>
+        <p style={{fontSize:12,color:"#A5C4CA"}}>Quantidades são somadas apenas para a mesma matéria-prima, fornecedor e unidade identificável. Quantidades de unidades diferentes não são misturadas.</p>
+        <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",margin:"15px 0"}}><strong>Consultar por</strong><select style={{...entrada,width:"auto",margin:0}} value={analiseAgrupamento} onChange={e=>setAnaliseAgrupamento(e.target.value)}><option value="fornecedor">Fornecedores</option><option value="material">Matérias-primas e quantidades</option><option value="recebimento">Cada material recebido (NFs e datas)</option></select></div>
+        <div style={{overflowX:"auto",maxHeight:550,overflowY:"auto"}}><table style={tabelaEstilo}><thead>{analiseAgrupamento==="fornecedor"?<tr><th style={{...th,textAlign:"left"}}>Fornecedor</th><th style={th}>Entregas recebidas</th><th style={th}>Linhas de materiais</th><th style={th}>Materiais distintos</th></tr>:analiseAgrupamento==="material"?<tr><th style={{...th,textAlign:"left"}}>Fornecedor</th><th style={{...th,textAlign:"left"}}>Matéria-prima</th><th style={th}>Unidade</th><th style={th}>Linhas</th><th style={th}>Quantidade total</th></tr>:<tr><th style={th}>Data</th><th style={{...th,textAlign:"left"}}>Fornecedor</th><th style={{...th,textAlign:"left"}}>Matéria-prima</th><th style={th}>Quantidade</th><th style={th}>NF</th><th style={th}>Previsão</th><th style={th}>Observação</th></tr>}</thead><tbody>
+        {analiseAgrupamento==="fornecedor"?resumoFornecedores.map(f=><tr key={f.nome}><td style={{...td,textAlign:"left"}}>{f.nome}</td><td style={td}>{f.entregas}</td><td style={td}>{f.linhas}</td><td style={td}>{f.materiais.size}</td></tr>):analiseAgrupamento==="material"?resumoMateriais.map((m,i)=><tr key={i}><td style={{...td,textAlign:"left"}}>{m.fornecedor}</td><td style={{...td,textAlign:"left"}}>{m.material}</td><td style={td}>{m.unidade}</td><td style={td}>{m.linhas}</td><td style={td}>{m.quantificavel?`${Number(m.quantidadeTotal.toFixed(3)).toLocaleString("pt-BR")} ${m.unidade==="não indicada"?"":m.unidade}`:"Não somável"}</td></tr>):linhasAnaliticas.map((it,i)=><tr key={i}><td style={td}>{it.data}</td><td style={{...td,textAlign:"left"}}>{it.fornecedor}</td><td style={{...td,textAlign:"left"}}>{it.material}</td><td style={td}>{it.quantidade}</td><td style={td}>{it.nf||"—"}</td><td style={td}>{it.previsao||"—"}</td><td style={{...td,textAlign:"left",minWidth:180}}>{it.observacao||"—"}</td></tr>)}
+        </tbody></table></div>
+        <p style={{fontSize:12,color:"#A5C4CA",marginTop:12}}>Nota: para dados legados, fornecedor + dia representa uma entrega estimada. A pontualidade real exige comparar datas previstas válidas com datas efetivas; o status de recebimento, isoladamente, não prova se houve atraso.</p>
       </div>
     </>}
     <div style={{...card,marginBottom:16}}>
@@ -318,7 +391,7 @@ function DashboardCompras() {
             </div>)}
           </div>)}
         </div>;
-        return <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,290px),1fr))",gap:16}}>{secoes.map(sec=><div key={sec.nome} style={{minWidth:0}}><h4 style={{fontSize:14,margin:"0 0 12px"}}>Por {sec.nome.toLowerCase()}</h4>{sec.itens.length?sec.itens.map(([chave,lista])=>{const id=`${sec.nome}-${chave}`,aberto=!!historicoAberto[id];return <div key={id} style={{border:"1px solid #355463",borderRadius:8,padding:11,marginBottom:9,background:"#10242e"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}><div><div style={{fontSize:13,fontWeight:650}}>{sec.rotulo(chave)}</div><small style={{color:"#A5C4CA"}}>{lista.length} entrega{lista.length!==1?"s":""} recebida{lista.length!==1?"s":""} · {lista.reduce((n,e)=>n+e.materiais.length,0)} materiais (linhas)</small></div><button type="button" aria-expanded={aberto} onClick={()=>setHistoricoAberto(prev=>({...prev,[id]:!prev[id]}))} style={{padding:"7px 10px",borderRadius:6,border:"1px solid #4A8790",background:aberto?"#235a61":"#17343e",color:"#e8f6f7",cursor:"pointer"}}>{aberto?"Ocultar ▲":"Detalhes ▼"}</button></div>{aberto&&<div style={{marginTop:10,borderTop:"1px solid #355463",paddingTop:8}}>{detalhes(lista)}</div>}</div>;}):<p style={{fontSize:13,color:"#9DBBC0"}}>Nenhuma entrega recebida no período.</p>}</div>)}</div>;
+        return <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,290px),1fr))",gap:16}}>{secoes.map(sec=><div key={sec.nome} style={{minWidth:0}}><h4 style={{fontSize:14,margin:"0 0 12px"}}>{sec.nome==="Diário"?"Por dia":sec.nome==="Semanal"?"Por semana":"Por mês"}</h4>{sec.itens.length?sec.itens.map(([chave,lista])=>{const id=`${sec.nome}-${chave}`,aberto=!!historicoAberto[id];return <div key={id} style={{border:"1px solid #355463",borderRadius:8,padding:11,marginBottom:9,background:"#10242e"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}><div><div style={{fontSize:13,fontWeight:650}}>{sec.rotulo(chave)}</div><small style={{color:"#A5C4CA"}}>{lista.length} entrega{lista.length!==1?"s":""} recebida{lista.length!==1?"s":""}{sec.nome==="Diário"?` · ${lista.reduce((n,e)=>n+e.materiais.length,0)} linhas de materiais`:""}</small></div><button type="button" aria-expanded={aberto} onClick={()=>setHistoricoAberto(prev=>({...prev,[id]:!prev[id]}))} style={{padding:"7px 10px",borderRadius:6,border:"1px solid #4A8790",background:aberto?"#235a61":"#17343e",color:"#e8f6f7",cursor:"pointer"}}>{aberto?"Ocultar ▲":"Detalhes ▼"}</button></div>{aberto&&<div style={{marginTop:10,borderTop:"1px solid #355463",paddingTop:8}}>{sec.nome==="Diário"?detalhes(lista):<div style={{display:"grid",gap:8}}>{Object.entries(lista.reduce((acc,e)=>{const nome=e.fornecedor||"Sem fornecedor";acc[nome]=(acc[nome]||0)+1;return acc},{})).sort((a,b)=>b[1]-a[1]).map(([nome,total])=><div key={nome} style={{display:"flex",justifyContent:"space-between",gap:8,fontSize:13,borderBottom:"1px solid #284652",padding:"5px 0"}}><strong>{nome}</strong><span>{total} entrega{total!==1?"s":""} recebida{total!==1?"s":""}</span></div>)}</div>}</div>}</div>;}):<p style={{fontSize:13,color:"#9DBBC0"}}>Nenhuma entrega recebida no período.</p>}</div>)}</div>;
       })()}
       <p style={{fontSize:11,color:"#9DBBC0",margin:"12px 0 0"}}>Semanas do mês: 1 (dias 1–7), 2 (8–14), 3 (15–21), 4 (22–28) e 5 (29–fim). Cada chegada do fornecedor conta como uma entrega, independentemente de notas fiscais, materiais ou pontualidade. Dados antigos sem identificação de entrega são agrupados por fornecedor e data.</p>
     </div>
