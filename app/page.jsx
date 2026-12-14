@@ -34,6 +34,8 @@ async function fetchAll(table, columns, orderColumn) {
 
 function InventarioPorEndereco({ materiais, enderecos, sessao }) {
   const [inventarios,setInventarios]=useState([]);
+  const [arquivados,setArquivados]=useState([]);
+  const [mostrarArquivados,setMostrarArquivados]=useState(false);
   const [inventarioId,setInventarioId]=useState("");
   const [enderecoId,setEnderecoId]=useState("");
   const [linhas,setLinhas]=useState([]);
@@ -77,7 +79,44 @@ function InventarioPorEndereco({ materiais, enderecos, sessao }) {
   const numeroValido=x=>String(x??"").trim()!==""&&Number.isFinite(Number(x))&&Number(x)>=0;
   const formatarErro=e=>e?.message||"Falha ao executar operação";
   async function executar(fn){setOcupado(true);setErro("");setMensagem("");try{await fn();}catch(e){setErro(formatarErro(e));}finally{setOcupado(false);}}
-  async function carregarInventarios(){if(!supabase)return;const {data,error}=await supabase.from("roma_inventarios").select("id,nome,status,criado_em").order("criado_em",{ascending:false}).limit(50);if(error)throw error;setInventarios(data||[]);}
+  async function carregarInventarios(){
+    if(!supabase)return;
+    const [lista, arquivo]=await Promise.all([
+      supabase.from("roma_inventarios").select("id,nome,status,criado_em").order("criado_em",{ascending:false}).limit(200),
+      supabase.from("roma_inventario_arquivamentos").select("inventario_id,arquivado_em,motivo,restaurado_em").is("restaurado_em",null)
+    ]);
+    if(lista.error)throw lista.error;
+    if(arquivo.error)throw new Error("Não foi possível verificar inventários arquivados: "+arquivo.error.message);
+    const ids=new Set((arquivo.data||[]).map(a=>String(a.inventario_id)));
+    setInventarios((lista.data||[]).filter(i=>!ids.has(String(i.id))));
+    setArquivados((lista.data||[]).filter(i=>ids.has(String(i.id))).map(i=>({...i,arquivo:(arquivo.data||[]).find(a=>String(a.inventario_id)===String(i.id))})));
+  }
+  async function arquivarInventario(){
+    if(!ativo||ocupado)return;
+    if(ativo.status!=="aberto"){setErro("Somente inventários abertos podem ser arquivados com segurança.");return;}
+    const identificacao=`${ativo.nome} (${String(ativo.id).slice(0,8)})`;
+    if(!window.confirm(`Excluir da lista ativa o inventário ${identificacao}? Nenhuma contagem será apagada; ele poderá ser restaurado.`))return;
+    const motivo=window.prompt("Motivo do arquivamento (obrigatório):","Inventário de teste");
+    if(motivo===null)return;
+    if(!motivo.trim()){setErro("Informe um motivo para arquivar.");return;}
+    await executar(async()=>{
+      const {error}=await supabase.rpc("roma_inventario_arquivar_seguro",{p_inventario:ativo.id,p_motivo:motivo.trim()});
+      if(error)throw error;
+      setInventarioId("");setEnderecoId("");setLinhas([]);setConcluidos([]);
+      await carregarInventarios();
+      setMensagem("Inventário arquivado. Contagens e histórico preservados.");
+    });
+  }
+  async function restaurarInventario(item){
+    if(ocupado)return;
+    if(!window.confirm(`Restaurar ${item.nome} (${String(item.id).slice(0,8)})?`))return;
+    await executar(async()=>{
+      const {error}=await supabase.rpc("roma_inventario_restaurar_arquivado",{p_inventario:item.id});
+      if(error)throw error;
+      await carregarInventarios();
+      setMensagem("Inventário restaurado à lista ativa.");
+    });
+  }
   async function carregar(id){if(!id){setLinhas([]);setConcluidos([]);return;}const [a,b]=await Promise.all([supabase.from("roma_inventario_itens").select("*").eq("inventario_id",id).order("criado_em"),supabase.from("roma_inventario_enderecos").select("*").eq("inventario_id",id)]);if(a.error)throw a.error;if(b.error)throw b.error;setLinhas(a.data||[]);setConcluidos((b.data||[]).filter(x=>x.concluido_em));const q={},o={};(a.data||[]).forEach(x=>{if(x.quantidade_contada!==null)q[x.id]=String(x.quantidade_contada);o[x.id]=x.observacao||"";});setQuantidades(q);setObservacoes(o);}
   async function carregarHistorico(){if(!inventarioId)return;const {data,error}=await supabase.from("roma_inventario_auditoria").select("*").eq("inventario_id",inventarioId).order("criado_em",{ascending:false}).limit(150);if(error)throw error;setHistorico(data||[]);}
   useEffect(()=>{if(sessao?.user?.id)carregarInventarios().catch(e=>setErro(formatarErro(e)));},[sessao?.user?.id]);
@@ -128,6 +167,18 @@ function InventarioPorEndereco({ materiais, enderecos, sessao }) {
       {selecaoTipo==="enderecos"?<><input placeholder="Buscar endereço, descrição ou área" value={buscaArea} onChange={e=>setBuscaArea(e.target.value)}/><div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{enderecosOrdenados.filter(e=>`${e.codigo} ${e.descricao||""} ${e.area||""}`.toLowerCase().includes(buscaArea.toLowerCase())).map(e=><label key={e.id} className="inventory-inline"><input type="checkbox" checked={selecionados.includes(String(e.id))} onChange={ev=>setSelecionados(p=>ev.target.checked?[...new Set([...p,String(e.id)])]:p.filter(x=>x!==String(e.id)))}/>{e.codigo} — {e.descricao||e.area||"Endereço"}</label>)}</div></>:<div style={{display:"grid",gap:8}}>{corredores.map(c=><div key={c} className="inventory-actions"><strong>{c}</strong>{selecaoTipo==="corredores"?<button type="button" onClick={()=>marcarArea(c,null)}>Adicionar corredor</button>:<><button type="button" onClick={()=>marcarArea(c,"E")}>+ Lado E</button><button type="button" onClick={()=>marcarArea(c,"D")}>+ Lado D</button></>}</div>)}</div>}
       <p><strong>{selecionados.length} endereço(s) selecionado(s)</strong>. Confira os códigos antes de iniciar.</p></>:<p>Todos os {enderecosOrdenados.length} endereços ativos estarão disponíveis.</p>}</div>
       <label>Inventário ativo</label><select value={inventarioId} onChange={e=>{setInventarioId(e.target.value);setEnderecoId("");}}><option value="">Selecione</option>{inventarios.map(i=><option key={i.id} value={i.id}>{i.nome} · {i.status}</option>)}</select>
+      <div className="inventory-actions" style={{marginTop:10,flexWrap:"wrap"}}>
+        <button type="button" disabled={!ativo||ocupado||ativo.status!=="aberto"} onClick={arquivarInventario}>Excluir inventário selecionado (arquivar)</button>
+        <button type="button" disabled={ocupado} onClick={()=>setMostrarArquivados(v=>!v)}>{mostrarArquivados?"Ocultar":"Ver"} inventários arquivados ({arquivados.length})</button>
+        <button type="button" disabled={ocupado} onClick={()=>executar(carregarInventarios)}>Atualizar lista</button>
+      </div>
+      {mostrarArquivados&&<div className="inventory-extra">
+        <h3>Inventários arquivados — preservados no banco</h3>
+        {arquivados.length===0?<p>Nenhum inventário arquivado.</p>:arquivados.map(i=><div key={i.id} className="inventory-actions" style={{justifyContent:"space-between",marginBottom:8}}>
+          <span><strong>{i.nome}</strong> · {String(i.id).slice(0,8)} · {i.arquivo?.motivo||"Sem motivo"}</span>
+          <button type="button" disabled={ocupado} onClick={()=>restaurarInventario(i)}>Restaurar</button>
+        </div>)}
+      </div>}
       {mensagem&&<p className="inventory-success" role="status">{mensagem}</p>}{erro&&<p className="inventory-error" role="alert">{erro}</p>}
     </div>
     {inventarioId&&<>
