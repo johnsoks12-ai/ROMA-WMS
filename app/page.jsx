@@ -762,13 +762,42 @@ export default function Home() {
 
   async function entrar(event) {
     event.preventDefault();
-    if (!supabase) return;
-    setErro(""); setCarregando(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(), password: senha,
-    });
-    if (error) setErro(error.message);
-    setSenha(""); setCarregando(false);
+    if (!supabase) {
+      setErro("Supabase não configurado. Confira as variáveis NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY na Vercel.");
+      return;
+    }
+    setErro("");
+    setCarregando(true);
+    let timeoutId;
+    try {
+      const tentativa = supabase.auth.signInWithPassword({
+        email: email.trim(), password: senha,
+      });
+      const limite = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error("O login demorou mais de 15 segundos. Verifique a conexão e a configuração do Supabase.")), 15000);
+      });
+      const { data, error } = await Promise.race([tentativa, limite]);
+      if (error) {
+        const mensagem = /invalid login credentials/i.test(error.message)
+          ? "E-mail ou senha incorretos. Confira os dados e tente novamente."
+          : /email not confirmed/i.test(error.message)
+          ? "E-mail ainda não confirmado no Supabase."
+          : `Não foi possível entrar: ${error.message}`;
+        setErro(mensagem);
+        return;
+      }
+      if (!data?.session) {
+        setErro("O Supabase não retornou uma sessão. Confira as configurações de autenticação.");
+        return;
+      }
+      setSessao(data.session);
+      setSenha("");
+    } catch (e) {
+      setErro(e?.message || "Falha de conexão ao tentar entrar. Tente novamente.");
+    } finally {
+      clearTimeout(timeoutId);
+      setCarregando(false);
+    }
   }
 
   async function sair() {
@@ -1315,6 +1344,7 @@ export default function Home() {
                 {carregando ? "Aguarde..." : "Entrar"}
               </button>
             </form>
+            {erro && <p role="alert" style={{ color: "#fecaca", background: "#451a1a", border: "1px solid #b91c1c", borderRadius: 8, padding: 12, marginTop: 12 }}>{erro}</p>}
           </section>
         ) : (
           <section className="emerald-workspace">
