@@ -32,6 +32,194 @@ async function fetchAll(table, columns, orderColumn) {
 }
 
 
+function InteligenciaEstoque({ sessao, recarregar }) {
+  const [dados,setDados]=useState(null);
+  const [erro,setErro]=useState("");
+  const [ocupado,setOcupado]=useState(true);
+  const [atualizacao,setAtualizacao]=useState(0);
+  const [abaLocal,setAbaLocal]=useState("dashboard");
+  const [busca,setBusca]=useState("");
+  const [unidade,setUnidade]=useState("todas");
+  const [familia,setFamilia]=useState("todas");
+  const [filtro,setFiltro]=useState("todos");
+  const [pagina,setPagina]=useState(0);
+  const [periodo,setPeriodo]=useState("mes");
+  const [unidadeMov,setUnidadeMov]=useState("");
+  const [origemABC,setOrigemABC]=useState("todas");
+  const [materialHist,setMaterialHist]=useState("");
+  const [historico,setHistorico]=useState(null);
+  const [erroHist,setErroHist]=useState("");
+  const [carregandoHist,setCarregandoHist]=useState(false);
+  const [janelaHist,setJanelaHist]=useState("90");
+  const [paginaHist,setPaginaHist]=useState(0);
+  const fmt=(n,casas=3)=>n==null||!Number.isFinite(Number(n))?"—":new Intl.NumberFormat("pt-BR",{maximumFractionDigits:casas}).format(Number(n));
+  const dataFmt=x=>x?String(x).slice(0,10).split("-").reverse().join("/"):"—";
+  const normalizar=x=>String(x??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  const labels={ZERADO:"Zerado",SEM_MINIMO:"Sem mínimo",ABAIXO_MINIMO:"Abaixo do mínimo",NORMAL:"Normal",SEM_PREVISAO:"Sem previsão",ATE_7:"Até 7 dias",ATE_15:"Até 15 dias",ACIMA_15:"Acima de 15 dias",MOVI:"MOVI · consumo registrado",HISTORICO_ESTIMADO:"Histórico · estimativa",INSUFICIENTE:"Histórico insuficiente"};
+  const cor=x=>["ZERADO","ATE_7"].includes(x)?"#ffaaaa":["ABAIXO_MINIMO","ATE_15","SEM_MINIMO","SEM_PREVISAO","HISTORICO_ESTIMADO"].includes(x)?"#f2ce83":"#a1e3d7";
+  const unidadeNome=u=>({METROS:"metros",KG:"kg",UNIDADES:"unidades",CAIXAS:"caixas",ROLOS:"rolos"})[u]||u||"unidade não definida";
+  const nome=m=>[m.codigo,m.descricao,m.variante].filter(Boolean).join(" · ");
+
+  useEffect(()=>{
+    if(!sessao?.user?.id||!supabase)return;
+    let ativo=true;setOcupado(true);setErro("");setDados(null);
+    (async()=>{
+      try{
+        const {data,error}=await supabase.rpc("roma11_inteligencia_estoque");
+        if(error)throw error;
+        if(data?.versao!=="11-C"||!data?.resumo||!Array.isArray(data.materiais)||!Array.isArray(data.movimentacoes))throw new Error("Motor analítico indisponível ou perfil sem acesso.");
+        if(ativo)setDados(data);
+      }catch(e){if(ativo)setErro(e?.message||"Não foi possível carregar os indicadores.");}
+      finally{if(ativo)setOcupado(false);}
+    })();
+    return()=>{ativo=false;};
+  },[sessao?.user?.id,recarregar,atualizacao]);
+  useEffect(()=>{
+    if(!materialHist||!sessao?.user?.id||!supabase){setHistorico(null);return;}
+    let ativo=true;setCarregandoHist(true);setHistorico(null);setErroHist("");setPaginaHist(0);
+    (async()=>{
+      try{
+        const rows=[];
+        for(let from=0;;from+=PAGE_SIZE){
+          const {data,error}=await supabase.from("roma11_historico_saldos").select("data_referencia,quantidade,unidade").eq("material_id",materialHist).order("data_referencia",{ascending:false}).range(from,from+PAGE_SIZE-1);
+          if(error)throw error;
+          rows.push(...(data||[]));
+          if(!data||data.length<PAGE_SIZE)break;
+          if(!ativo)return;
+        }
+        if(ativo)setHistorico({id:materialHist,rows});
+      }catch(e){if(ativo)setErroHist(e?.message||"Erro ao consultar histórico.");}
+      finally{if(ativo)setCarregandoHist(false);}
+    })();
+    return()=>{ativo=false;};
+  },[materialHist,sessao?.user?.id,atualizacao,recarregar]);
+
+  const materiais=dados?.materiais||[];
+  const resumo=dados?.resumo||{};
+  const hist=dados?.historico||{};
+  const movi=dados?.movi||{};
+  const movimentos=dados?.movimentacoes||[];
+  const unidades=[...new Set(materiais.map(m=>m.unidade||"SEM UNIDADE"))].sort();
+  const familias=[...new Set(materiais.map(m=>m.familia||"Sem família"))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  const movUnidades=[...new Set(movimentos.map(m=>m.unidade))].sort();
+  const movSelecionada=movUnidades.includes(unidadeMov)?unidadeMov:movUnidades[0]||"";
+  const movFiltrado=movimentos.filter(m=>m.unidade===movSelecionada);
+  const movMax=Math.max(1,...movFiltrado.map(m=>Number(m[periodo])||0));
+  const trocaAba=a=>{setAbaLocal(a);setPagina(0);setFiltro(a==="compras"?"necessidade":"todos");setOrigemABC("todas");};
+  const filtrados=useMemo(()=>{
+    let r=materiais.filter(m=>(unidade==="todas"||(m.unidade||"SEM UNIDADE")===unidade)&&
+      (familia==="todas"||(m.familia||"Sem família")===familia)&&
+      normalizar(busca).split(/\s+/).every(t=>normalizar([m.codigo,m.descricao,m.variante,m.familia].join(" ")).includes(t)));
+    if(abaLocal==="compras"){
+      if(filtro==="necessidade")r=r.filter(m=>(Number(m.reposicao_minimo)||0)>0||(Number(m.simulacao_30_dias)||0)>0);
+      if(filtro==="minimo")r=r.filter(m=>(Number(m.reposicao_minimo)||0)>0);
+      if(filtro==="sem_minimo")r=r.filter(m=>m.estoque_minimo==null);
+      if(filtro==="virtual")r=r.filter(m=>Number(m.saldo_virtual)>0);
+      r.sort((a,b)=>Number(b.risco==="ZERADO")-Number(a.risco==="ZERADO")||Number(b.risco==="ATE_7")-Number(a.risco==="ATE_7")||Number((b.reposicao_minimo||0)>0)-Number((a.reposicao_minimo||0)>0)||a.codigo.localeCompare(b.codigo));
+    }else if(abaLocal==="ruptura"){
+      if(filtro!=="todos")r=r.filter(m=>m.risco===filtro);
+      r.sort((a,b)=>Number(b.risco==="ZERADO")-Number(a.risco==="ZERADO")||(a.dias_cobertura==null?Infinity:Number(a.dias_cobertura))-(b.dias_cobertura==null?Infinity:Number(b.dias_cobertura))||a.codigo.localeCompare(b.codigo));
+    }else if(abaLocal==="abc"){
+      if(filtro!=="todos")r=r.filter(m=>filtro==="SEM_CLASSE"?m.classe_abc==null:m.classe_abc===filtro);
+      if(origemABC!=="todas")r=r.filter(m=>m.fonte_abc===origemABC);
+      r.sort((a,b)=>String(a.unidade||"ZZ").localeCompare(String(b.unidade||"ZZ"))||String(a.fonte_abc||"ZZ").localeCompare(String(b.fonte_abc||"ZZ"))||String(a.classe_abc||"Z").localeCompare(String(b.classe_abc||"Z"))||Number(b.volume_abc||0)-Number(a.volume_abc||0)||a.codigo.localeCompare(b.codigo));
+    }
+    return r;
+  },[materiais,abaLocal,busca,unidade,familia,filtro,origemABC]);
+  const tamanho=35;
+  const paginas=Math.max(1,Math.ceil(filtrados.length/tamanho));
+  const pg=Math.min(pagina,paginas-1);
+  const visiveis=filtrados.slice(pg*tamanho,(pg+1)*tamanho);
+  const histMaterial=materiais.find(m=>m.material_id===materialHist);
+  const histRows=historico?.id===materialHist?historico.rows:[];
+  const histJanela=histRows.filter(r=>janelaHist==="todos"||!histRows.length||Date.parse(histRows[0].data_referencia)-Date.parse(r.data_referencia)<=Number(janelaHist)*86400000);
+  const histGraf=histJanela.slice(0,20).reverse();
+  const histMax=Math.max(1,...histGraf.map(x=>Number(x.quantidade)||0));
+  const histPags=Math.max(1,Math.ceil(histJanela.length/tamanho));
+  const histPg=Math.min(paginaHist,histPags-1);
+  const botao=(texto,onClick,ativo=false,disabled=false)=><button type="button" onClick={onClick} disabled={disabled} aria-pressed={ativo} style={{background:ativo?"#27575b":"#172b34",border:`1px solid ${ativo?"#69c9c5":"#34515c"}`,color:"#e1f3f2",padding:"10px 13px",borderRadius:8,cursor:disabled?"default":"pointer",opacity:disabled?.55:1,fontWeight:ativo?700:500}}>{texto}</button>;
+  const filtrosEstilo={...fieldStyle,background:"#142630",color:"#e6f0f5",border:"1px solid #34515c",fontSize:14,padding:10,borderRadius:8};
+  const metric=(titulo,valor,info)=> <div key={titulo} className="minimal-card"><small>{titulo}</small><strong>{fmt(valor,0)}</strong><em>{info}</em></div>;
+  const valor=(v,u)=>v==null?"—":`${fmt(v)} ${unidadeNome(u)}`;
+  const materialCel=m=><><strong>{m.codigo} — {m.descricao}</strong>{m.variante&&<small style={{display:"block"}}>{m.variante}</small>}<small style={{display:"block",color:"#91a9b3"}}>{m.familia||"Sem família"} · {unidadeNome(m.unidade)}</small></>;
+  const exportar=(nomeArquivo,headers,rows)=>{
+    const cel=v=>{const s=String(v??"");const safe=typeof v==="string"&&/^[\s]*[=+\-@\t\r]/.test(s)?"'"+s:s;return '"'+safe.replace(/"/g,'""')+'"';};
+    const csv="\uFEFF"+[headers,...rows].map(row=>row.map(cel).join(";")).join("\r\n");
+    const u=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download=nomeArquivo+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  };
+  function exportarAnalise(){
+    exportar("ROMA_WMS_Inteligencia_"+abaLocal+"_"+(dados?.data||""),
+      ["Código","Descrição","Família","Unidade","Saldo total","Saldo físico","Saldo virtual","Mínimo","Reposição até mínimo","Saída MOVI 30d","Redução histórica observada 60d","Dias históricos observados","Fonte da previsão","Média diária","Dias de cobertura","Simulação 30 dias","Classe ABC","Fonte ABC","Volume equivalente 30 dias","Situação"],
+      filtrados.map(m=>[m.codigo,[m.descricao,m.variante].filter(Boolean).join(" "),m.familia,m.unidade,m.saldo_total,m.saldo_fisico,m.saldo_virtual,m.estoque_minimo,m.reposicao_minimo,m.consumo_movi_30,m.reducao_hist_60,m.dias_hist_observados,labels[m.fonte_previsao],m.media_diaria,m.dias_cobertura,m.simulacao_30_dias,m.classe_abc,labels[m.fonte_abc]||"",m.volume_abc,labels[m.situacao]]));
+  }
+  const pager=(p,total,set)=> <div style={{display:"flex",alignItems:"center",gap:10,justifyContent:"space-between",marginTop:14,flexWrap:"wrap"}}>{botao("← Anterior",()=>set(Math.max(0,p-1)),false,p===0)}<small>Página {p+1} de {total}</small>{botao("Próxima →",()=>set(Math.min(total-1,p+1)),false,p>=total-1)}</div>;
+  const seletor=(v,fn,opcoes,aria)=> <select aria-label={aria} value={v} onChange={e=>{fn(e.target.value);setPagina(0);}} style={filtrosEstilo}>{opcoes.map(([id,t])=><option key={id} value={id}>{t}</option>)}</select>;
+
+  return <section className="minimal-home" style={{display:"grid",gap:14}}>
+    <div className="minimal-panel"><div className="minimal-panel-head"><div><h2>Inteligência de estoque</h2><p className="minimal-hint" style={{margin:0}}>Análise de consumo, reposição e histórico. Nenhuma consulta altera o estoque oficial.</p></div><button type="button" disabled={ocupado} onClick={()=>setAtualizacao(n=>n+1)}>Atualizar</button></div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:14}}>{[["dashboard","Dashboard industrial"],["compras","Compras inteligentes"],["ruptura","Previsão de ruptura"],["abc","Curva ABC"],["historico","Histórico de estoque"]].map(([id,t])=><span key={id}>{botao(t,()=>trocaAba(id),abaLocal===id)}</span>)}</div>
+      {ocupado&&<p role="status">Carregando análise do banco...</p>}{erro&&<p role="alert" style={{color:"#ffb0a8"}}>{erro}</p>}{dados&&<p className="minimal-hint">Atualizado em {dataFmt(dados.data)} · histórico importado de {dataFmt(hist.inicio)} a {dataFmt(hist.fim)}</p>}
+    </div>
+    {dados&&<>
+      {abaLocal==="dashboard"&&<>
+        <div className="minimal-cards">
+          {metric("Materiais ativos",resumo.materiais,"Cadastro oficial")}
+          {metric("Estoque zerado",resumo.zerados,"Pode incluir materiais sem consumo")}
+          {metric("Abaixo do mínimo",resumo.abaixo_minimo,"Inclui itens zerados")}
+          {metric("Sem mínimo definido",resumo.sem_minimo,"Parâmetros pendentes")}
+        </div>
+        <div className="minimal-cards">
+          {metric("Materiais com histórico",hist.materiais,`${fmt(hist.registros,0)} leituras da planilha`)}
+          {metric("Com previsão estimada",resumo.previsao_estimada,"Reduções de saldo observadas")}
+          {metric("Com previsão MOVI",resumo.previsao_movi,"Saídas efetivamente registradas")}
+          {metric("Saldo virtual",resumo.saldo_virtual,"Materiais com saldo sem posição física")}
+        </div>
+        <div className="minimal-panel"><div className="minimal-panel-head"><h2>Movimentações operacionais</h2><small>{fmt(movi.total,0)} registros · {fmt(movi.ajustes,0)} ajustes de inventário</small></div>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{[["hoje","Hoje"],["semana","Esta semana"],["mes","Este mês"]].map(([id,t])=><span key={id}>{botao(t,()=>setPeriodo(id),periodo===id)}</span>)}</div>
+          {!movimentos.length?<p className="minimal-hint">Nenhuma movimentação registrada no período. O histórico importado continuará disponível para análise, mas não representa movimentações confirmadas.</p>:<>
+            <div style={{maxWidth:260,marginTop:10}}>{seletor(movSelecionada,setUnidadeMov,movUnidades.map(x=>[x,unidadeNome(x)]),"Unidade dos movimentos")}</div>
+            <div style={{display:"flex",gap:12,overflowX:"auto",padding:"20px 0 6px",alignItems:"end"}}>{movFiltrado.map(m=><div key={m.tipo} style={{minWidth:110,flex:"1 0 110px",textAlign:"center"}}><div style={{height:156,display:"flex",flexDirection:"column",justifyContent:"flex-end",alignItems:"center"}}><strong style={{fontSize:13,marginBottom:6}}>{fmt(m[periodo])}</strong><div style={{background:m.tipo.startsWith("AJUSTE")?"#d6ac67":m.tipo==="SAIDA"?"#e18b83":"#57b7b3",width:"65%",maxWidth:76,height:`${Math.max(Number(m[periodo])>0?3:1,Number(m[periodo])/movMax*120)}px`,borderRadius:"4px 4px 0 0"}}/></div><div style={{borderTop:"1px solid #38525e",paddingTop:8,fontSize:11,lineHeight:1.4}}>{m.tipo}</div></div>)}</div>
+          </>}
+          <p className="minimal-hint">Volumes de unidades de medida diferentes não são somados. Ajustes de inventário ficam separados do consumo.</p>
+        </div>
+        <div className="minimal-panel"><h2>Pendências de qualidade dos dados</h2><div className="minimal-cards">{metric("Sem unidade",resumo.sem_unidade,"Não estimar reposição sem revisar")}{metric("Cobertura até 7 dias",resumo.cobertura_ate_7,"Inclui previsões estimadas")}{metric("Classe ABC A",resumo.abc_a,"Classificação por volume e fonte")}{metric("Classe ABC B / C",(resumo.abc_b||0)+(resumo.abc_c||0),"Classificação por volume e fonte")}</div><p className="minimal-hint">As categorias podem se sobrepor. As previsões históricas usam reduções líquidas entre leituras, e não saídas confirmadas.</p></div>
+      </>}
+      {["compras","ruptura","abc"].includes(abaLocal)&&<div className="minimal-panel"><div className="minimal-panel-head"><div><h2>{abaLocal==="compras"?"Necessidades de reposição":abaLocal==="ruptura"?"Previsão de cobertura":"Curva ABC por volume"}</h2><p className="minimal-hint" style={{margin:0}}>{abaLocal==="compras"?"Reposição até o mínimo e simulação de cobertura de 30 dias. Não gera pedidos.":abaLocal==="ruptura"?"Dias de cobertura do saldo oficial; previsões históricas são estimativas e não valores garantidos.":"Classificação separada por unidade e origem da demanda. ABC financeira depende dos custos revisados."}</p></div><button onClick={exportarAnalise} disabled={!filtrados.length}>Exportar CSV</button></div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(155px,1fr))",gap:8,margin:"14px 0"}}>
+          <input aria-label="Busca de material" placeholder="Código, nome, cor ou família" value={busca} onChange={e=>{setBusca(e.target.value);setPagina(0);}} style={filtrosEstilo}/>
+          {seletor(unidade,setUnidade,[["todas","Todas as unidades"],...unidades.map(u=>[u,unidadeNome(u)])],"Unidade")}
+          {seletor(familia,setFamilia,[["todas","Todas as famílias"],...familias.map(x=>[x,x])],"Família")}
+          {abaLocal==="compras"?seletor(filtro,setFiltro,[["necessidade","Necessidade de reposição"],["minimo","Abaixo do mínimo"],["sem_minimo","Sem mínimo"],["virtual","Saldo virtual"],["todos","Todos os materiais"]],"Filtro de reposição"):abaLocal==="ruptura"?seletor(filtro,setFiltro,[["todos","Todos os riscos"],["ZERADO","Zerados"],["ATE_7","Até 7 dias"],["ATE_15","Até 15 dias"],["ACIMA_15","Acima de 15 dias"],["SEM_PREVISAO","Sem previsão"]],"Filtro de ruptura"):seletor(filtro,setFiltro,[["todos","Todas as classes"],["A","Classe A"],["B","Classe B"],["C","Classe C"],["SEM_CLASSE","Sem classificação"]],"Classe ABC")}
+          {abaLocal==="abc"&&seletor(origemABC,setOrigemABC,[["todas","Todas as fontes"],["MOVI","MOVI registrado"],["HISTORICO_ESTIMADO","Histórico estimado"]],"Fonte da ABC")}
+        </div>
+        <p style={{color:"#9fb8c4",fontSize:12}}>{fmt(filtrados.length,0)} materiais encontrados.</p>
+        <div className="minimal-table-scroll"><table><thead><tr><th>Material</th><th>Saldo oficial</th>{abaLocal==="compras"?<><th>Mínimo</th><th>Reposição até mínimo</th><th>Simulação 30 dias</th><th>Fonte</th><th>Situação</th></>:abaLocal==="ruptura"?<><th>Média diária</th><th>Cobertura</th><th>Fonte</th><th>Risco</th></>:<><th>Volume em 30 dias / equivalente</th><th>Fonte ABC</th><th>Classe</th></>}<th>Histórico</th></tr></thead>
+        <tbody>{visiveis.map(m=><tr key={m.material_id}><td>{materialCel(m)}</td><td>{valor(m.saldo_total,m.unidade)}{Number(m.saldo_virtual)>0&&<small style={{display:"block",color:"#f2ce83"}}>Virtual: {valor(m.saldo_virtual,m.unidade)}</small>}{!m.unidade&&<small style={{display:"block",color:"#f2ce83"}}>Revisar unidade</small>}</td>
+          {abaLocal==="compras"?<><td>{valor(m.estoque_minimo,m.unidade)}</td><td style={{color:Number(m.reposicao_minimo)>0?"#f2ce83":undefined}}>{valor(m.reposicao_minimo,m.unidade)}</td><td>{valor(m.simulacao_30_dias,m.unidade)}</td><td>{labels[m.fonte_previsao]}</td><td style={{color:cor(m.situacao)}}>{labels[m.situacao]}</td></>:abaLocal==="ruptura"?<><td>{valor(m.media_diaria,m.unidade)}</td><td>{m.dias_cobertura==null?"—":fmt(m.dias_cobertura,1)+" dias"}</td><td style={{color:cor(m.fonte_previsao)}}>{labels[m.fonte_previsao]}</td><td style={{color:cor(m.risco)}}>{labels[m.risco]}</td></>:<><td>{valor(m.volume_abc,m.unidade)}</td><td>{labels[m.fonte_abc]||"Sem dados elegíveis"}</td><td><strong style={{color:m.classe_abc==="A"?"#f2ce83":"#a8d9d5"}}>{m.classe_abc||"—"}</strong></td></>}
+          <td>{botao("Ver histórico",()=>{setMaterialHist(m.material_id);trocaAba("historico");},false,!m.leituras_historico)}</td></tr>)}
+          {!visiveis.length&&<tr><td colSpan={8}>Nenhum material corresponde aos filtros.</td></tr>}</tbody></table></div>
+        {pager(pg,paginas,setPagina)}
+        <p className="minimal-hint">Até completar 30 dias de histórico do MOVI, a estimativa usa uma janela histórica de 60 dias com leituras suficientes e quedas observadas. O modelo exclui lacunas superiores a 7 dias. A previsão não considera ordens de compra em trânsito nem variações futuras. Saldos virtuais devem ser conferidos antes de decidir compras.</p>
+      </div>}
+      {abaLocal==="historico"&&<div className="minimal-panel"><div className="minimal-panel-head"><div><h2>Histórico de saldos da planilha</h2><p className="minimal-hint" style={{margin:0}}>Saldos observados antes do MOVI; registros preservados em separado.</p></div>{histRows.length>0&&<button type="button" onClick={()=>exportar("ROMA_WMS_Historico_"+(histMaterial?.codigo||"material"),["Data","Quantidade","Unidade"],histJanela.map(r=>[r.data_referencia,r.quantidade,r.unidade]))}>Exportar CSV</button>}</div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,margin:"14px 0"}}>
+          <input aria-label="Buscar material histórico" placeholder="Buscar código, nome ou família" value={busca} onChange={e=>setBusca(e.target.value)} style={filtrosEstilo}/>
+          <select aria-label="Material com histórico" value={materialHist} style={filtrosEstilo} onChange={e=>{setMaterialHist(e.target.value);setPaginaHist(0);}}><option value="">Selecione um material</option>{materiais.filter(m=>m.leituras_historico>0&&(m.material_id===materialHist||normalizar(busca).split(/\s+/).every(t=>normalizar([nome(m),m.familia].join(" ")).includes(t)))).map(m=><option key={m.material_id} value={m.material_id}>{nome(m)}</option>)}</select>
+          {seletor(janelaHist,v=>{setJanelaHist(v);setPaginaHist(0);},[["30","Últimos 30 dias do histórico"],["90","Últimos 90 dias do histórico"],["365","Últimos 365 dias do histórico"],["todos","Todo o período"]],"Janela de histórico")}
+        </div>
+        {carregandoHist&&<p role="status">Consultando histórico...</p>}{erroHist&&<p role="alert" style={{color:"#ffb0a8"}}>{erroHist}</p>}
+        {histMaterial&&historico?.id===materialHist&&<>
+          <div className="minimal-cards">{metric("Leituras importadas",histRows.length,"Observações disponíveis")}{<div className="minimal-card"><small>Último saldo histórico</small><strong>{fmt(histRows[0]?.quantidade)}</strong><em>{dataFmt(histRows[0]?.data_referencia)} · {unidadeNome(histMaterial.unidade)}</em></div>}{<div className="minimal-card"><small>Saldo oficial atual</small><strong>{fmt(histMaterial.saldo_total)}</strong><em>{unidadeNome(histMaterial.unidade)}</em></div>}{<div className="minimal-card"><small>Média histórica estimada</small><strong>{fmt(histMaterial.media_historica_estimada)}</strong><em>{unidadeNome(histMaterial.unidade)} / dia</em></div>}</div>
+          {histGraf.length>0&&<><h3 style={{fontSize:14}}>Últimas {histGraf.length} leituras da janela</h3><div style={{display:"flex",gap:8,overflowX:"auto",padding:"14px 0",alignItems:"end"}}>{histGraf.map(r=><div key={r.data_referencia} style={{flex:"1 0 64px",minWidth:64,textAlign:"center"}}><div style={{height:132,display:"flex",flexDirection:"column",justifyContent:"flex-end",alignItems:"center"}}><strong style={{fontSize:11,marginBottom:5}}>{fmt(r.quantidade)}</strong><div style={{width:34,height:`${Math.max(Number(r.quantidade)>0?3:1,Number(r.quantidade)/histMax*100)}px`,background:"#56b7b2",borderRadius:"4px 4px 0 0"}}/></div><small style={{display:"block",borderTop:"1px solid #38525e",paddingTop:5}}>{dataFmt(r.data_referencia).slice(0,5)}</small></div>)}</div></>}
+          <div className="minimal-table-scroll"><table><thead><tr><th>Data</th><th>Saldo observado</th><th>Unidade</th></tr></thead><tbody>{histJanela.slice(histPg*tamanho,(histPg+1)*tamanho).map(r=><tr key={r.data_referencia}><td>{dataFmt(r.data_referencia)}</td><td>{fmt(r.quantidade)}</td><td>{unidadeNome(r.unidade)}</td></tr>)}</tbody></table></div>
+          {pager(histPg,histPags,setPaginaHist)}
+        </>}
+      </div>}
+    </>}
+  </section>;
+}
+
+
 function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado }) {
   const [lista,setLista]=useState([]);
   const [arquivos,setArquivos]=useState([]);
@@ -1484,7 +1672,7 @@ export default function Home() {
               <div className="emerald-sidebar-brand command-brand minimal-brand">ROMA <span>WMS</span><small>GESTÃO DE ALMOXARIFADO</small></div>
               <div className="emerald-sidebar-label"><span className="signature-label-line"/> CENTRAL OPERACIONAL</div>
               <nav className="emerald-menu" aria-label="Seções do almoxarifado">
-                {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"],["inventario","☷","Inventário"],["compras","▦","Compras e Entregas"],["dashboard_compras","▥","Dashboard de Recebimentos"]].map(([id,icon,label]) => (
+                {[["painel","◈","Visão geral"],["estoque","▣","Estoque"],["materiais","▤","Materiais"],["enderecos","⌖","Endereçamento"],["movimentacoes","⇄","Movimentações"],["planta","▦","Planta do almoxarifado"],["inventario","☷","Inventário"],["compras","▦","Compras e Entregas"],["dashboard_compras","▥","Dashboard de Recebimentos"],["inteligencia","▥","Inteligência de estoque"]].map(([id,icon,label]) => (
                   <button type="button" key={id} className={`emerald-menu-item ${aba === id ? "is-active" : ""}`} onClick={() => setAba(id)} aria-current={aba === id ? "page" : undefined}><span aria-hidden="true">{icon}</span>{label}</button>
                 ))}
               </nav>
@@ -1492,11 +1680,12 @@ export default function Home() {
             </aside>
             <div className="emerald-content">
               <div className="minimal-top">
-                <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário",compras:"Compras e Entregas",dashboard_compras:"Dashboard de Recebimentos"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
+                <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário",compras:"Compras e Entregas",dashboard_compras:"Dashboard de Recebimentos",inteligencia:"Inteligência de estoque"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
                 <div className="minimal-tools"><span className="minimal-connected">● Conectado</span><button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
               </div>
               {aba === "compras" && <ComprasEntregas />}
               {aba === "dashboard_compras" && <DashboardCompras />}
+              {aba === "inteligencia" && <InteligenciaEstoque sessao={sessao} recarregar={recarregar} />}
               {aba === "painel" && <div className="minimal-home">
                 <div className="minimal-cards">
                   {[["Materiais",materiais.length,"Itens cadastrados"],["Endereços",enderecos.length,"Locais mapeados"],["Posições de estoque",saldos.length,"Registros de saldo"],["Abaixo do mínimo",resumoGerencial.abaixo_minimo,"Materiais em alerta"]].map(([label,value,detail])=><div className="minimal-card" key={label}><small>{label}</small><strong>{Number(value).toLocaleString("pt-BR")}</strong><em>{detail}</em></div>)}
