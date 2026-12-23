@@ -32,200 +32,309 @@ async function fetchAll(table, columns, orderColumn) {
 }
 
 
-function InventarioPorEndereco({ materiais, enderecos, sessao }) {
-  const [inventarios,setInventarios]=useState([]);
-  const [arquivados,setArquivados]=useState([]);
+function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado }) {
+  const [lista,setLista]=useState([]);
+  const [arquivos,setArquivos]=useState([]);
   const [mostrarArquivados,setMostrarArquivados]=useState(false);
-  const [confirmacaoInventario,setConfirmacaoInventario]=useState(null);
-  const [motivoArquivamento,setMotivoArquivamento]=useState("Inventário de teste");
+  const [permissoes,setPermissoes]=useState({operar:false,admin:false});
   const [inventarioId,setInventarioId]=useState("");
   const [enderecoId,setEnderecoId]=useState("");
-  const [linhas,setLinhas]=useState([]);
-  const [concluidos,setConcluidos]=useState([]);
+  const [detalhes,setDetalhes]=useState(null);
   const [quantidades,setQuantidades]=useState({});
   const [observacoes,setObservacoes]=useState({});
+  const [segundas,setSegundas]=useState({});
   const [extra,setExtra]=useState({material_id:"",quantidade:"",observacao:""});
   const [busca,setBusca]=useState("");
+  const [buscaArea,setBuscaArea]=useState("");
+  const [buscaItem,setBuscaItem]=useState("");
   const [filtro,setFiltro]=useState("todos");
   const [cego,setCego]=useState(true);
   const [ocupado,setOcupado]=useState(false);
   const [mensagem,setMensagem]=useState("");
   const [erro,setErro]=useState("");
-  const [revisao,setRevisao]=useState(false);
-  const [historico,setHistorico]=useState([]);
-  const [mostrarHistorico,setMostrarHistorico]=useState(false);
-  const [segundas,setSegundas]=useState({});
-  const [segundaAberta,setSegundaAberta]=useState(false);
   const [modalidade,setModalidade]=useState("completo");
+  const [nomeNovo,setNomeNovo]=useState("");
   const [selecionados,setSelecionados]=useState([]);
-  const [buscaArea,setBuscaArea]=useState("");
   const [selecaoTipo,setSelecaoTipo]=useState("enderecos");
-  const [revisarSync,setRevisarSync]=useState(false);
   const [syncAlvos,setSyncAlvos]=useState([]);
-  const [syncPronto,setSyncPronto]=useState(false);
-  const ativo=inventarios.find(i=>String(i.id)===String(inventarioId));
-  const aberto=ativo?.status==="aberto";
+  const [previa,setPrevia]=useState(null);
+  const [revisao,setRevisao]=useState(false);
+  const [historico,setHistorico]=useState(null);
+  const [confirmacao,setConfirmacao]=useState(null);
+  const [motivo,setMotivo]=useState("");
+  const trava=useRef(false);
+  const ativoRef=useRef(true);
+  useEffect(()=>{ativoRef.current=true;return()=>{ativoRef.current=false;};},[]);
+
   const mapaMateriais=useMemo(()=>new Map(materiais.map(m=>[String(m.id),m])),[materiais]);
   const mapaEnderecos=useMemo(()=>new Map(enderecos.map(e=>[String(e.id),e])),[enderecos]);
-  const nomeMaterial=id=>{const m=mapaMateriais.get(String(id));return m?`${m.codigo||""} — ${m.descricao||"Material"}${m.variante?" · "+m.variante:""}`:"Material não identificado";};
-  const enderecosOrdenados=useMemo(()=>enderecos.filter(e=>e.ativo!==false&&!String(e.codigo||"").startsWith("VIRTUAL-")).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"pt-BR",{numeric:true})),[enderecos]);
-  const areaEndereco=e=>String(e.area||e.codigo||"").trim();
-  const corredores=useMemo(()=>[...new Set(enderecosOrdenados.map(e=>String(e.codigo||"").split("-")[0]))].filter(Boolean).sort(),[enderecosOrdenados]);
-  const enderecosSelecionados=modalidade==="completo"?enderecosOrdenados:enderecosOrdenados.filter(e=>selecionados.includes(String(e.id)));
-  const local=mapaEnderecos.get(String(enderecoId));
+  const nomeMaterial=id=>{const m=mapaMateriais.get(String(id));return m?`${m.codigo||""} — ${m.descricao||"Material"}${m.variante?" · "+m.variante:""}`:`Material ${id}`;};
+  const localNome=id=>mapaEnderecos.get(String(id))?.codigo||String(id);
+  const normalizar=x=>String(x??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  const corresponde=(texto,termo)=>normalizar(termo).split(/\s+/).every(t=>normalizar(texto).includes(t));
+  const enderecosOrdenados=useMemo(()=>enderecos.filter(e=>e.ativo!==false&&e.area!=null&&e.area!=="VIRTUAL"&&!String(e.codigo||"").startsWith("VIRTUAL-")).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"pt-BR",{numeric:true})),[enderecos]);
+  const corredor=e=>String(e.codigo||"").split("-")[0];
+  const ladoDe=(e,lado)=>String(e.codigo||"").toUpperCase().split("-").some(x=>x===lado||new RegExp("^"+lado+"[0-9]+$").test(x));
+  const corredores=[...new Set(enderecosOrdenados.map(corredor))].filter(Boolean).sort();
+  const ativo=lista.find(i=>String(i.id)===String(inventarioId));
+  const dados=detalhes?.id===inventarioId?detalhes:null;
+  const planejado=Boolean(dados?.planejamento);
+  const linhas=dados?.linhas||[];
+  const escopos=dados?.escopos||[];
+  const mapaEscopo=new Map(escopos.map(e=>[String(e.endereco_id),e]));
+  const mapaProgresso=new Map((dados?.progresso||[]).map(e=>[String(e.endereco_id),e]));
+  const idsHistoricos=[...new Set([...linhas.map(x=>String(x.endereco_id)),...(dados?.concluidos||[]).map(x=>String(x.endereco_id))])];
+  const escopoEnderecos=(planejado?escopos.map(e=>String(e.endereco_id)):idsHistoricos).map(id=>mapaEnderecos.get(id)||{id,codigo:id,descricao:"Endereço histórico"}).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"pt-BR",{numeric:true}));
+  const status=id=>{const p=mapaProgresso.get(String(id));if(p?.sincronizado||mapaEscopo.get(String(id))?.sincronizado_em)return "sincronizado";if(p?.concluido||(!planejado&&dados?.concluidos?.some(e=>String(e.endereco_id)===String(id)&&e.concluido_em)))return "concluido";if(Number(p?.contados)>0||linhas.some(x=>String(x.endereco_id)===String(id)&&x.quantidade_contada!=null))return "andamento";return "pendente";};
+  const local=escopoEnderecos.find(e=>String(e.id)===String(enderecoId));
   const itens=linhas.filter(x=>String(x.endereco_id)===String(enderecoId));
-  const previstos=itens.filter(x=>x.tipo==="esperado");
-  const adicionais=itens.filter(x=>x.tipo==="extra");
-  const concluido=concluidos.some(x=>String(x.endereco_id)===String(enderecoId));
-  const diferencas=linhas.filter(x=>x.quantidade_contada!==null&&x.quantidade_contada!==undefined&&(x.tipo==="extra"||Number(x.quantidade_contada)!==Number(x.quantidade_snapshot)));
-  const numeroValido=x=>String(x??"").trim()!==""&&Number.isFinite(Number(x))&&Number(x)>=0;
-  const formatarErro=e=>e?.message||"Falha ao executar operação";
-  async function executar(fn){setOcupado(true);setErro("");setMensagem("");try{await fn();}catch(e){setErro(formatarErro(e));}finally{setOcupado(false);}}
-  async function carregarInventarios(){
-    if(!supabase)return;
-    const [lista, arquivo]=await Promise.all([
-      supabase.from("roma_inventarios").select("id,nome,status,criado_em").order("criado_em",{ascending:false}).limit(200),
-      supabase.from("roma_inventario_arquivamentos").select("inventario_id,arquivado_em,motivo,restaurado_em").is("restaurado_em",null)
-    ]);
-    if(lista.error)throw lista.error;
-    if(arquivo.error)throw new Error("Não foi possível verificar inventários arquivados: "+arquivo.error.message);
-    const ids=new Set((arquivo.data||[]).map(a=>String(a.inventario_id)));
-    setInventarios((lista.data||[]).filter(i=>!ids.has(String(i.id))));
-    setArquivados((lista.data||[]).filter(i=>ids.has(String(i.id))).map(i=>({...i,arquivo:(arquivo.data||[]).find(a=>String(a.inventario_id)===String(i.id))})));
+  const enderecoEstado=local?status(local.id):"pendente";
+  const aberto=Boolean(dados&&planejado&&ativo?.status==="aberto"&&permissoes.operar);
+  const podeEditar=id=>aberto&&mapaEscopo.has(String(id))&&!["concluido","sincronizado"].includes(status(id));
+  const editavel=podeEditar(enderecoId);
+  const podeArquivar=Boolean(permissoes.admin&&dados&&ativo?.status==="aberto"&&!escopos.some(e=>e.sincronizado_em));
+  const chave=x=>`${x.id}:${x.geracao??0}:${x.rodada??0}`;
+  const quantidade=x=>quantidades[chave(x)]??(x.quantidade_contada==null?"":String(x.quantidade_contada));
+  const observacao=x=>observacoes[chave(x)]??(x.observacao||"");
+  const ultimas=new Map();
+  for(const r of dados?.recontagens||[]){const k=`${r.item_id}:${r.geracao??0}:${r.rodada??0}`;if(!ultimas.has(k))ultimas.set(k,r);}
+  const segunda=x=>ultimas.get(chave(x))?.quantidade??null;
+  const temRascunho=x=>((chave(x) in quantidades)&&String(quantidade(x))!==String(x.quantidade_contada??""))||((chave(x) in observacoes)&&observacao(x)!==(x.observacao||""))||Boolean(String(segundas[chave(x)]??"").trim());
+  const valorFinal=x=>x.quantidade_contada==null?null:segunda(x)??x.quantidade_contada;
+  const diferencas=linhas.filter(x=>valorFinal(x)!=null&&Number(valorFinal(x))!==Number(x.quantidade_snapshot));
+  const concluidos=escopoEnderecos.filter(e=>["concluido","sincronizado"].includes(status(e.id)));
+  const sincronizados=escopoEnderecos.filter(e=>status(e.id)==="sincronizado");
+  const aptos=escopoEnderecos.filter(e=>status(e.id)==="concluido");
+  const proximo=escopoEnderecos.find(e=>!["concluido","sincronizado"].includes(status(e.id))&&String(e.id)!==String(enderecoId));
+  const enderecoVisivel=escopoEnderecos.filter(e=>filtro==="todos"||status(e.id)===filtro);
+  const statusNome=s=>({pendente:"Pendente",andamento:"Em andamento",concluido:"Concluído",sincronizado:"Sincronizado"}[s]||s);
+  const materiaisEncontraveis=materiais.filter(m=>!itens.some(x=>String(x.material_id)===String(m.id))&&corresponde(`${nomeMaterial(m.id)} ${FAMILIAS_CPS[m.codigo]||""}`,busca)).slice(0,100);
+  const limparExtra=()=>{setExtra({material_id:"",quantidade:"",observacao:""});setBusca("");};
+  const escolherEndereco=id=>{setEnderecoId(id);setBuscaItem("");limparExtra();};
+  function qtd(v){
+    const s=String(v??"").trim().replace(",",".");
+    if(!/^\d+(\.\d{1,3})?$/.test(s)||s.split(".")[0].replace(/^0+/,"").length>15)throw new Error("Informe uma quantidade não negativa, com até 15 dígitos inteiros e 3 casas decimais.");
+    return s;
   }
-  function arquivarInventario(){
-    if(!ativo||ocupado)return;
-    if(ativo.status!=="aberto"){setErro("Somente inventários abertos podem ser arquivados com segurança.");return;}
-    setErro("");
-    setMotivoArquivamento("Inventário de teste");
-    setConfirmacaoInventario({tipo:"arquivar",id:ativo.id,nome:ativo.nome});
-  }
-  function restaurarInventario(item){
-    if(ocupado)return;
-    setErro("");
-    setConfirmacaoInventario({tipo:"restaurar",id:item.id,nome:item.nome});
-  }
-  async function confirmarAcaoInventario(){
-    const acao=confirmacaoInventario;
-    if(!acao||ocupado)return;
-    if(acao.tipo==="arquivar"&&!motivoArquivamento.trim()){
-      setErro("Informe um motivo para arquivar o inventário.");return;
+  const formatarErro=e=>e?.message||String(e||"Falha ao executar operação");
+  async function rpc(nome,p={}){const {data,error}=await supabase.rpc(nome,p);if(error)throw error;return data;}
+  async function ler(tabela,campos,ordenar,filtrar=q=>q){
+    const rows=[];
+    for(let from=0;;from+=PAGE_SIZE){
+      let q=filtrar(supabase.from(tabela).select(campos));
+      for(const [col,ascending=true] of ordenar)q=q.order(col,{ascending});
+      const {data,error}=await q.range(from,from+PAGE_SIZE-1);
+      if(error)throw new Error(tabela+": "+error.message);
+      rows.push(...(data||[]));if(!data||data.length<PAGE_SIZE)return rows;
     }
-    await executar(async()=>{
-      if(acao.tipo==="arquivar"){
-        const {error}=await supabase.rpc("roma_inventario_arquivar_seguro",{p_inventario:acao.id,p_motivo:motivoArquivamento.trim()});
-        if(error)throw error;
-        setInventarioId("");setEnderecoId("");setLinhas([]);setConcluidos([]);
-        await carregarInventarios();
-        setMensagem("Inventário arquivado. Contagens e histórico preservados.");
-      }else{
-        const {error}=await supabase.rpc("roma_inventario_restaurar_arquivado",{p_inventario:acao.id});
-        if(error)throw error;
-        await carregarInventarios();
-        setMensagem("Inventário restaurado à lista ativa.");
-      }
-      setConfirmacaoInventario(null);
-    });
   }
-  async function carregar(id){if(!id){setLinhas([]);setConcluidos([]);return;}const [a,b]=await Promise.all([supabase.from("roma_inventario_itens").select("*").eq("inventario_id",id).order("criado_em"),supabase.from("roma_inventario_enderecos").select("*").eq("inventario_id",id)]);if(a.error)throw a.error;if(b.error)throw b.error;setLinhas(a.data||[]);setConcluidos((b.data||[]).filter(x=>x.concluido_em));const q={},o={};(a.data||[]).forEach(x=>{if(x.quantidade_contada!==null)q[x.id]=String(x.quantidade_contada);o[x.id]=x.observacao||"";});setQuantidades(q);setObservacoes(o);}
-  async function carregarHistorico(){if(!inventarioId)return;const {data,error}=await supabase.from("roma_inventario_auditoria").select("*").eq("inventario_id",inventarioId).order("criado_em",{ascending:false}).limit(150);if(error)throw error;setHistorico(data||[]);}
-  useEffect(()=>{if(sessao?.user?.id)carregarInventarios().catch(e=>setErro(formatarErro(e)));},[sessao?.user?.id]);
-  useEffect(()=>{carregar(inventarioId).catch(e=>setErro(formatarErro(e)));},[inventarioId]);
-  function marcarArea(corredor,lado){
-    const lista=enderecosOrdenados.filter(e=>{
-      const codigo=String(e.codigo||"").toUpperCase();
-      if(!codigo.startsWith(corredor.toUpperCase()))return false;
-      if(!lado)return true;
-      return codigo.split("-").some(x=>x===lado||x.startsWith(lado+"0")||x.startsWith(lado+"-"));
-    }).map(e=>String(e.id));
-    setSelecionados(p=>[...new Set([...p,...lista])]);
+  async function executar(fn){
+    if(trava.current||!supabase)return;
+    trava.current=true;setOcupado(true);setErro("");setMensagem("");
+    try{await fn();}catch(e){if(ativoRef.current)setErro(formatarErro(e));}
+    finally{trava.current=false;if(ativoRef.current)setOcupado(false);}
   }
-  function iniciarRevisao(alvos){
-    const ids=alvos.map(String);
-    if(!ids.length){setErro("Selecione pelo menos um endereço.");return;}
-    const pendentes=linhas.filter(x=>ids.includes(String(x.endereco_id))&&(x.quantidade_contada===null||x.quantidade_contada===undefined));
-    if(pendentes.length){setErro(`Existem ${pendentes.length} materiais sem contagem nos endereços escolhidos. Conclua ou registre zero quando não encontrado.`);return;}
-    setErro("");setSyncAlvos(ids);setRevisarSync(true);
+  async function carregarLista(){
+    const [operar,admin]=await Promise.all([rpc("pode_movimentar"),rpc("eh_admin")]);
+    const [inventarios,arq]=await Promise.all([
+      ler("roma_inventarios","id,nome,status,criado_em",[["criado_em",false],["id"]]),
+      admin?ler("roma_inventario_arquivamentos","inventario_id,arquivado_em,motivo,restaurado_em",[["inventario_id"]],q=>q.is("restaurado_em",null)):Promise.resolve([])
+    ]);
+    const ids=new Map(arq.map(x=>[String(x.inventario_id),x]));
+    if(ativoRef.current){setPermissoes({operar:operar===true,admin:admin===true});setArquivos(inventarios.filter(x=>ids.has(String(x.id))).map(x=>({...x,arquivo:ids.get(String(x.id))})));setLista(inventarios.filter(x=>!ids.has(String(x.id))));}
   }
-  async function criar(){await executar(async()=>{const nome=`Inventário ${modalidade==="completo"?"completo":"parcial"} ${new Date().toLocaleDateString("pt-BR")}`;const {data,error}=await supabase.rpc("roma_inventario_abrir",{p_nome:nome});if(error)throw error;await carregarInventarios();setInventarioId(data);setEnderecoId("");setMensagem("Inventário iniciado. Saldos de referência registrados.");});}
-  async function salvar(item){if(!numeroValido(quantidades[item.id])){setErro("Informe uma quantidade válida, inclusive zero.");return;}await executar(async()=>{const {error}=await supabase.from("roma_inventario_itens").update({quantidade_contada:Number(quantidades[item.id]),observacao:observacoes[item.id]||null,contado_por:sessao.user.id,contado_em:new Date().toISOString()}).eq("id",item.id).eq("inventario_id",inventarioId);if(error)throw error;await carregar(inventarioId);setMensagem("Contagem salva. Você pode voltar e corrigir enquanto o endereço estiver aberto.");});}
-  async function adicionar(){if(!extra.material_id||!numeroValido(extra.quantidade)){setErro("Escolha o material e informe a quantidade.");return;}if(itens.some(x=>String(x.material_id)===String(extra.material_id))){setErro("Este material já está listado nesta gaiola. Edite a quantidade existente para evitar duplicidade.");return;}await executar(async()=>{const {error}=await supabase.from("roma_inventario_itens").insert({inventario_id:inventarioId,endereco_id:enderecoId,material_id:extra.material_id,tipo:"extra",quantidade_snapshot:0,quantidade_contada:Number(extra.quantidade),observacao:extra.observacao||null,contado_por:sessao.user.id,contado_em:new Date().toISOString()});if(error)throw error;setExtra({material_id:"",quantidade:"",observacao:""});setBusca("");await carregar(inventarioId);setMensagem("Material adicional registrado. Você pode adicionar outros.");});}
-  async function removerExtra(item){if(!window.confirm("Remover este material adicional? O histórico ficará registrado."))return;await executar(async()=>{const {error}=await supabase.from("roma_inventario_itens").delete().eq("id",item.id).eq("inventario_id",inventarioId).eq("tipo","extra");if(error)throw error;await carregar(inventarioId);setMensagem("Item removido da contagem; alteração registrada na auditoria.");});}
-  async function concluir(){if(previstos.some(x=>x.quantidade_contada===null||x.quantidade_contada===undefined)){setErro("Existem materiais previstos ainda não conferidos.");return;}await executar(async()=>{const {error}=await supabase.from("roma_inventario_enderecos").upsert({inventario_id:inventarioId,endereco_id:enderecoId,concluido_em:new Date().toISOString(),concluido_por:sessao.user.id},{onConflict:"inventario_id,endereco_id"});if(error)throw error;await carregar(inventarioId);setMensagem("Gaiola concluída. É possível reabri-la depois.");});}
-  async function reabrir(){await executar(async()=>{const {error}=await supabase.from("roma_inventario_enderecos").delete().eq("inventario_id",inventarioId).eq("endereco_id",enderecoId);if(error)throw error;await carregar(inventarioId);setMensagem("Gaiola reaberta para correções.");});}
-  async function zerar(){if(!window.confirm("Zerar TODAS as contagens desta gaiola e recomeçar? Os registros anteriores continuarão no histórico."))return;await executar(async()=>{const {error}=await supabase.rpc("roma_inventario_zerar_endereco",{p_inventario:inventarioId,p_endereco:enderecoId});if(error)throw error;await carregar(inventarioId);setMensagem("Contagens zeradas (campos novamente pendentes). Histórico preservado.");});}
-  async function restaurar(item){if(!window.confirm("Restaurar a quantidade anterior deste material?"))return;await executar(async()=>{const {data,error}=await supabase.rpc("roma_inventario_restaurar_item",{p_item:item.id});if(error)throw error;await carregar(inventarioId);setMensagem(data===null?"Não havia valor anterior para restaurar.":"Quantidade anterior restaurada e registrada.");});}
-  async function desfazerSalvamento(item){
-    if(!window.confirm("Desfazer o salvamento deste material? A quantidade voltará a ficar pendente, mas o histórico será preservado."))return;
-    await executar(async()=>{
-      const {error}=await supabase.rpc("roma_inventario_desfazer_item",{p_item:item.id});
-      if(error)throw error;
-      await carregar(inventarioId);
-      setMensagem("Salvamento desfeito. O material voltou a ficar pendente para nova contagem.");
-    });
+  async function carregar(id){
+    if(!id){setDetalhes(null);return;}
+    // Falha de leitura bloqueia novas gravações até atualizar a tela.
+    setDetalhes(null);
+    const porInv=q=>q.eq("inventario_id",id);
+    const [plan,esc,lin,con,rec]=await Promise.all([
+      ler("roma_inventario_planejamento","inventario_id,modalidade",[["inventario_id"]],porInv),
+      ler("roma_inventario_escopo","*",[["endereco_id"]],porInv),
+      ler("roma_inventario_itens","*",[["id"]],porInv),
+      ler("roma_inventario_enderecos","*",[["endereco_id"]],porInv),
+      ler("roma_inventario_recontagens","*",[["contado_em",false],["id",false]],porInv)
+    ]);
+    const progresso=plan.length?await rpc("roma_inventario_progresso_escopo",{p_inventario_id:id}):[];
+    if(plan.length&&(!esc.length||!Array.isArray(progresso)||progresso.length!==esc.length))throw new Error("Escopo incompleto. Atualize a tela antes de operar.");
+    if(ativoRef.current)setDetalhes({id,planejamento:plan[0]||null,escopos:esc,linhas:lin,concluidos:con,recontagens:rec,progresso:progresso||[]});
   }
-  async function salvarSegunda(item){if(!numeroValido(segundas[item.id])){setErro("Informe uma quantidade válida para a segunda contagem.");return;}await executar(async()=>{const {error}=await supabase.from("roma_inventario_recontagens").insert({inventario_id:inventarioId,item_id:item.id,quantidade:Number(segundas[item.id]),contado_por:sessao.user.id});if(error)throw error;setSegundas(p=>({...p,[item.id]:""}));setMensagem("Segunda contagem registrada separadamente, sem substituir a primeira.");});}
-  function exportarCsv(){const rows=[["Endereço","Material","Tipo","Saldo na abertura","Quantidade contada","Diferença","Observação","Data da contagem"],...linhas.map(x=>[mapaEnderecos.get(String(x.endereco_id))?.codigo||"",nomeMaterial(x.material_id),x.tipo,x.quantidade_snapshot,x.quantidade_contada??"",x.quantidade_contada===null?"":Number(x.quantidade_contada)-Number(x.quantidade_snapshot),x.observacao||"",x.contado_em||""])];const csv="\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="ROMA_WMS_Inventario_"+new Date().toISOString().slice(0,10)+".csv";a.click();URL.revokeObjectURL(u);}
-  const status=e=>{if(concluidos.some(x=>String(x.endereco_id)===String(e.id)))return "concluido";if(linhas.some(x=>String(x.endereco_id)===String(e.id)&&(x.quantidade_contada!==null&&x.quantidade_contada!==undefined)))return "andamento";return "pendente";};
-  const enderecosVisiveis=enderecosSelecionados.filter(e=>filtro==="todos"||status(e)===filtro);
-  const proximo=enderecosSelecionados.find(e=>status(e)!=="concluido"&&String(e.id)!==String(enderecoId));
-  const materiaisEncontraveis=materiais.filter(m=>!itens.some(x=>String(x.material_id)===String(m.id))&&`${m.codigo||""} ${m.descricao||""} ${m.variante||""}`.toLowerCase().includes(busca.toLowerCase())).slice(0,100);
+  useEffect(()=>{if(sessao?.user?.id&&supabase)executar(carregarLista);},[sessao?.user?.id]);
+  function resetSelecao(){
+    setPrevia(null);setSyncAlvos([]);setHistorico(null);setRevisao(false);setQuantidades({});setObservacoes({});setSegundas({});setFiltro("todos");escolherEndereco("");
+  }
+  function selecionarInventario(id){executar(async()=>{resetSelecao();setInventarioId(id);await carregar(id);});}
+  async function atualizarTudo(){await carregarLista();if(inventarioId){setPrevia(null);setHistorico(null);setQuantidades({});setObservacoes({});setSegundas({});await carregar(inventarioId);}}
+  function adicionarSelecao(ids){setSelecionados(p=>[...new Set([...p,...ids.map(String)])]);}
+  function marcarArea(c,l){adicionarSelecao(enderecosOrdenados.filter(e=>corredor(e)===c&&(!l||ladoDe(e,l))).map(e=>e.id));}
+  function criar(){executar(async()=>{
+    if(!permissoes.operar)throw new Error("Perfil operacional necessário.");
+    const ids=selecionados.filter(id=>enderecosOrdenados.some(e=>String(e.id)===id));
+    if(modalidade==="parcial"&&(!ids.length||ids.length!==selecionados.length))throw new Error("Revise a seleção de endereços ativos.");
+    const nome=nomeNovo.trim()||`Inventário ${modalidade} ${new Date().toLocaleDateString("pt-BR")}`;
+    const id=await rpc("roma_inventario_abrir_escopo",{p_nome:nome,p_enderecos:modalidade==="completo"?null:ids});
+    if(!id)throw new Error("Banco não retornou o identificador do inventário.");
+    resetSelecao();setInventarioId(String(id));setNomeNovo("");setMensagem("Inventário criado. Escopo e saldos de referência registrados.");
+    await carregarLista();await carregar(String(id));
+  });}
+  function abrirConfirmacao(tipo,item=null){setErro("");setMotivo("");setConfirmacao({tipo,item});}
+  async function operar(acao,{item=null,id=enderecoId,material=null,valor=null,obs=null}={}){
+    const esc=mapaEscopo.get(String(id));
+    if(!aberto||!esc||esc.sincronizado_em)throw new Error("Endereço não disponível para operação.");
+    const args={p_inventario_id:inventarioId,p_endereco_id:String(id),p_geracao:esc.geracao,p_acao:acao};
+    if(item){args.p_item_id=item.id;args.p_rodada=item.rodada;}
+    if(material)args.p_material_id=material;
+    if(valor!==null)args.p_quantidade=qtd(valor);
+    if(obs!==null)args.p_observacao=obs;
+    // Invalida a prévia antes de qualquer operação, mesmo em caso de erro.
+    setPrevia(null);setHistorico(null);
+    let resposta;
+    try{resposta=await rpc("roma_inventario_operar_escopo",args);}
+    catch(e){setDetalhes(null);throw new Error(formatarErro(e)+" — Atualize a lista antes de tentar novamente.");}
+    if(resposta?.status!=="OK"){setDetalhes(null);throw new Error("Resposta inesperada. Atualize antes de tentar novamente.");}
+    const textos={CONTAR:"Contagem salva.",DESFAZER:"Contagem voltou a ficar pendente. Histórico preservado.",RESTAURAR:"Valor anterior restaurado.",EXTRA:"Material adicional registrado.",RECONTAR:"Segunda contagem registrada.",CONCLUIR:"Endereço concluído.",REABRIR:"Endereço reaberto.",REINICIAR:"Endereço reiniciado com saldo atual. Histórico preservado."};
+    setMensagem(textos[acao]||"Operação concluída.");
+    if(item&&acao==="RECONTAR"){const k=chave(item);setSegundas(p=>{const n={...p};delete n[k];return n;});}
+    if(item&&acao!=="RECONTAR"){const k=chave(item);setQuantidades(p=>{const n={...p};delete n[k];return n;});setObservacoes(p=>{const n={...p};delete n[k];return n;});setSegundas(p=>{const n={...p};delete n[k];return n;});}
+    if(acao==="EXTRA")limparExtra();
+    await carregar(inventarioId);
+  }
+  function salvar(item){executar(()=>operar("CONTAR",{item,id:item.endereco_id,valor:quantidade(item),obs:observacao(item)}));}
+  function salvarSegunda(item){executar(()=>operar("RECONTAR",{item,id:item.endereco_id,valor:segundas[chave(item)]??""}));}
+  function adicionar(){executar(async()=>{if(!extra.material_id)throw new Error("Escolha o material.");if(itens.some(x=>String(x.material_id)===String(extra.material_id)))throw new Error("Material já registrado neste endereço.");await operar("EXTRA",{material:extra.material_id,valor:extra.quantidade,obs:extra.observacao});});}
+  function concluir(){executar(async()=>{if(itens.some(temRascunho))throw new Error("Há alterações não salvas. Salve as contagens ou recarregue após revisar os campos.");if(itens.some(x=>x.quantidade_contada==null))throw new Error("Ainda existem materiais sem contagem. Registre zero quando não encontrado.");await operar("CONCLUIR");});}
+  function revisarAlvos(ids){executar(async()=>{
+    setPrevia(null);
+    if(linhas.some(x=>ids.includes(String(x.endereco_id))&&temRascunho(x)))throw new Error("Há alterações não salvas nos endereços selecionados.");
+    if(!aberto||!ids.length||ids.some(id=>status(id)!=="concluido"))throw new Error("Selecione endereços concluídos e ainda não sincronizados.");
+    const alvos=[...new Set(ids.map(String))].sort();
+    setSyncAlvos(alvos);
+    const p=await rpc("roma_inventario_previa_escopo",{p_inventario_id:inventarioId,p_enderecos:alvos});
+    if(!p||String(p.inventario_id)!==inventarioId||!Array.isArray(p.enderecos)||!Array.isArray(p.itens))throw new Error("Prévia inválida. Atualize a lista.");
+    setPrevia({...p,alvos});
+  });}
+  async function sincronizar(){
+    if(!permissoes.admin||!aberto||!previa?.apto||!previa?.token||previa.alvos.some(id=>status(id)!=="concluido"))throw new Error("Revisão válida e perfil de administrador necessários.");
+    const p=previa;setPrevia(null);setConfirmacao(null);
+    let r;
+    try{r=await rpc("roma_inventario_sincronizar_escopo",{p_inventario_id:inventarioId,p_enderecos:p.alvos,p_token:p.token});}
+    catch(e){setDetalhes(null);onEstoqueAlterado?.();throw new Error(formatarErro(e)+" — Atualize e gere nova prévia antes de repetir.");}
+    if(!["SINCRONIZADO","PARCIALMENTE_SINCRONIZADO"].includes(r?.status)){setDetalhes(null);onEstoqueAlterado?.();throw new Error("Resposta não reconhecida. Atualize estoque e inventário antes de tentar novamente.");}
+    setMensagem(`Sincronização concluída: ${r.enderecos_sincronizados} endereço(s), ${r.ajustes} ajuste(s), ${r.enderecos_pendentes} endereço(s) pendente(s). Lote: ${r.lote_id}.`);
+    setSyncAlvos([]);onEstoqueAlterado?.();await carregarLista();await carregar(inventarioId);
+  }
+  function confirmar(){executar(async()=>{
+    const c=confirmacao;if(!c)return;
+    if(["arquivar","reiniciar"].includes(c.tipo)&&!motivo.trim())throw new Error("Informe o motivo.");
+    // Fecha antes da mutação para impedir repetição de uma ação já executada.
+    setConfirmacao(null);
+    if(c.tipo==="sincronizar"){await sincronizar();return;}
+    if(c.tipo==="arquivar"){
+      if(!podeArquivar)throw new Error("Arquivamento indisponível para este inventário.");
+      await rpc("roma_inventario_arquivar_seguro",{p_inventario:inventarioId,p_motivo:motivo.trim()});
+      resetSelecao();setInventarioId("");setDetalhes(null);setMensagem("Inventário arquivado. Registros preservados.");await carregarLista();return;
+    }
+    if(c.tipo==="restaurar"){
+      if(!permissoes.admin||!c.item)throw new Error("Perfil de administrador necessário.");
+      await rpc("roma_inventario_restaurar_arquivado",{p_inventario:c.item.id});
+      setMensagem("Inventário restaurado.");await carregarLista();return;
+    }
+    if(c.tipo==="reiniciar"){await operar("REINICIAR",{obs:motivo.trim()});return;}
+    if(c.tipo==="desfazer"||c.tipo==="restaurarItem"){await operar(c.tipo==="desfazer"?"DESFAZER":"RESTAURAR",{item:c.item,id:c.item.endereco_id});}
+  });}
+  function carregarHistorico(){executar(async()=>{
+    if(historico){setHistorico(null);return;}
+    const porInv=q=>q.eq("inventario_id",inventarioId);
+    const [antigo,novo]=await Promise.all([
+      ler("roma_inventario_auditoria","*",[["criado_em",false],["id",false]],porInv),
+      planejado&&permissoes.admin?ler("roma_inventario_operacoes_historico","*",[["criado_em",false],["id",false]],porInv):Promise.resolve([])
+    ]);
+    setHistorico([...antigo.map(h=>({...h,origem:"auditoria"})),...novo.map(h=>({...h,origem:"motor"}))].sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em))));
+  });}
+  function exportarCsv(){
+    const rows=[["Endereço","Material","Tipo","Saldo na abertura","Primeira contagem","Segunda contagem","Contagem final","Diferença","Observação","Data da contagem"],...linhas.map(x=>[localNome(x.endereco_id),nomeMaterial(x.material_id),x.tipo,x.quantidade_snapshot,x.quantidade_contada??"",segunda(x)??"",valorFinal(x)??"",valorFinal(x)==null?"":Number(valorFinal(x))-Number(x.quantidade_snapshot),x.observacao||"",x.contado_em||""])];
+    const seguro=v=>{const s=String(v??"");return typeof v==="string"&&/^[\s]*[=+\-@\t\r]/.test(s)?"'"+s:s;};
+    const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+seguro(v).replace(/"/g,'""')+'"').join(";")).join("\r\n");
+    const u=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download="ROMA_WMS_Inventario_"+new Date().toISOString().slice(0,10)+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  }
+  const tituloModal={arquivar:"Arquivar inventário?",restaurar:"Restaurar inventário?",reiniciar:"Reiniciar contagem do endereço?",desfazer:"Desfazer salvamento?",restaurarItem:"Restaurar valor anterior?",sincronizar:"Confirmar sincronização oficial?"};
+  const textoModal={arquivar:"O inventário sairá da lista ativa. Contagens e histórico serão preservados.",restaurar:"O inventário voltará à lista ativa com seus registros preservados.",reiniciar:"O saldo atual será usado como nova referência. Todas as contagens deste endereço voltarão a ficar pendentes; o histórico anterior será preservado.",desfazer:"A quantidade ficará pendente e será necessário contar novamente. O histórico será preservado.",restaurarItem:"O motor recuperará o estado anterior e registrará a operação.",sincronizar:`O estoque oficial será atualizado somente nos ${previa?.alvos?.length||0} endereços revisados. O banco verificará novamente a prévia e bloqueará alterações concorrentes ou duplicadas.`};
   return <section className="roma-inventory">
-    {confirmacaoInventario&&<div role="presentation" style={{position:"fixed",inset:0,zIndex:9999,background:"rgba(2,9,17,.78)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+    {confirmacao&&<div role="presentation" style={{position:"fixed",inset:0,zIndex:9999,background:"rgba(2,9,17,.78)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
       <div role="dialog" aria-modal="true" aria-labelledby="roma-confirmacao-titulo" style={{width:"100%",maxWidth:460,background:"#14212d",border:"1px solid #3d777b",borderRadius:16,padding:24,boxShadow:"0 22px 65px rgba(0,0,0,.55)",color:"#eaf4f6"}}>
-        <h3 id="roma-confirmacao-titulo" style={{margin:"0 0 12px",fontSize:21}}>{confirmacaoInventario.tipo==="arquivar"?"Arquivar inventário?":"Restaurar inventário?"}</h3>
-        <p style={{margin:"0 0 12px",lineHeight:1.6}}><strong>{confirmacaoInventario.nome}</strong></p>
-        <p style={{margin:"0 0 18px",lineHeight:1.6,color:"#bed0d7"}}>{confirmacaoInventario.tipo==="arquivar"?"O inventário sairá da lista ativa, mas suas contagens e seu histórico serão preservados. Você poderá restaurá-lo depois.":"O inventário voltará à lista ativa com seus registros preservados."}</p>
-        {confirmacaoInventario.tipo==="arquivar"&&<label style={{display:"block",marginBottom:16}}>Motivo do arquivamento <span aria-hidden="true">*</span><textarea autoFocus value={motivoArquivamento} onChange={e=>setMotivoArquivamento(e.target.value)} maxLength={1000} rows={3} style={{display:"block",boxSizing:"border-box",width:"100%",marginTop:8,padding:12,background:"#0c1822",color:"#f3fafb",border:"1px solid #52787c",borderRadius:8,resize:"vertical"}}/></label>}
-        {erro&&<p role="alert" style={{color:"#ffaaaa",marginBottom:12}}>{erro}</p>}
-        <div style={{display:"flex",justifyContent:"flex-end",gap:10,flexWrap:"wrap"}}>
-          <button type="button" disabled={ocupado} onClick={()=>{setConfirmacaoInventario(null);setErro("");}} style={{padding:"11px 18px",borderRadius:8,background:"#293c49",color:"#fff",border:"1px solid #59707c"}}>Cancelar</button>
-          <button type="button" disabled={ocupado||(confirmacaoInventario.tipo==="arquivar"&&!motivoArquivamento.trim())} onClick={confirmarAcaoInventario} style={{padding:"11px 18px",borderRadius:8,background:"#55b6b4",color:"#08242b",border:"none",fontWeight:700}}>{ocupado?"Aguarde...":confirmacaoInventario.tipo==="arquivar"?"Confirmar arquivamento":"Confirmar restauração"}</button>
-        </div>
+        <h3 id="roma-confirmacao-titulo" style={{margin:"0 0 12px",fontSize:21}}>{tituloModal[confirmacao.tipo]}</h3>
+        <p style={{lineHeight:1.6}}>{textoModal[confirmacao.tipo]}</p>
+        {["arquivar","reiniciar"].includes(confirmacao.tipo)&&<label>Motivo obrigatório<textarea autoFocus value={motivo} onChange={e=>setMotivo(e.target.value)} maxLength={1000} rows={3} style={{display:"block",width:"100%",boxSizing:"border-box",marginTop:8,padding:12,background:"#0c1822",color:"#f3fafb",border:"1px solid #52787c",borderRadius:8}}/></label>}
+        <div className="inventory-actions" style={{justifyContent:"flex-end",marginTop:16}}><button type="button" disabled={ocupado} onClick={()=>setConfirmacao(null)}>Cancelar</button><button type="button" disabled={ocupado||(["arquivar","reiniciar"].includes(confirmacao.tipo)&&!motivo.trim())} onClick={confirmar}>Confirmar</button></div>
       </div>
     </div>}
-    <div className="minimal-panel"><div className="minimal-panel-head"><div><h2>Inventário completo ou parcial</h2><p>Conte qualquer endereço, área ou lado de corredor. A contagem não altera automaticamente o saldo oficial.</p></div><button type="button" disabled={ocupado||!supabase||(modalidade==="parcial"&&!selecionados.length)} onClick={criar}>+ Novo inventário</button></div>
-      <div className="inventory-extra"><h3>Modalidade de inventário</h3><div className="inventory-actions"><button type="button" onClick={()=>setModalidade("completo")} aria-pressed={modalidade==="completo"}>Inventário completo {modalidade==="completo"?"✓":""}</button><button type="button" onClick={()=>setModalidade("parcial")} aria-pressed={modalidade==="parcial"}>Inventário parcial {modalidade==="parcial"?"✓":""}</button></div>
-      {modalidade==="parcial"?<><p>Escolha livremente os endereços a conferir. Você pode combinar corredores, lados, gaiolas e posições.</p><div className="inventory-actions"><select value={selecaoTipo} onChange={e=>setSelecaoTipo(e.target.value)}><option value="enderecos">Endereços individuais</option><option value="corredores">Corredor inteiro</option><option value="lados">Lado de um corredor</option></select><button type="button" onClick={()=>setSelecionados([])}>Limpar seleção</button></div>
-      {selecaoTipo==="enderecos"?<><input placeholder="Buscar endereço, descrição ou área" value={buscaArea} onChange={e=>setBuscaArea(e.target.value)}/><div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{enderecosOrdenados.filter(e=>`${e.codigo} ${e.descricao||""} ${e.area||""}`.toLowerCase().includes(buscaArea.toLowerCase())).map(e=><label key={e.id} className="inventory-inline"><input type="checkbox" checked={selecionados.includes(String(e.id))} onChange={ev=>setSelecionados(p=>ev.target.checked?[...new Set([...p,String(e.id)])]:p.filter(x=>x!==String(e.id)))}/>{e.codigo} — {e.descricao||e.area||"Endereço"}</label>)}</div></>:<div style={{display:"grid",gap:8}}>{corredores.map(c=><div key={c} className="inventory-actions"><strong>{c}</strong>{selecaoTipo==="corredores"?<button type="button" onClick={()=>marcarArea(c,null)}>Adicionar corredor</button>:<><button type="button" onClick={()=>marcarArea(c,"E")}>+ Lado E</button><button type="button" onClick={()=>marcarArea(c,"D")}>+ Lado D</button></>}</div>)}</div>}
-      <p><strong>{selecionados.length} endereço(s) selecionado(s)</strong>. Confira os códigos antes de iniciar.</p></>:<p>Todos os {enderecosOrdenados.length} endereços ativos estarão disponíveis.</p>}</div>
-      <label>Inventário ativo</label><select value={inventarioId} onChange={e=>{setInventarioId(e.target.value);setEnderecoId("");}}><option value="">Selecione</option>{inventarios.map(i=><option key={i.id} value={i.id}>{i.nome} · {i.status}</option>)}</select>
-      <div className="inventory-actions" style={{marginTop:10,flexWrap:"wrap"}}>
-        <button type="button" disabled={!ativo||ocupado||ativo.status!=="aberto"} onClick={arquivarInventario}>Excluir inventário selecionado (arquivar)</button>
-        <button type="button" disabled={ocupado} onClick={()=>setMostrarArquivados(v=>!v)}>{mostrarArquivados?"Ocultar":"Ver"} inventários arquivados ({arquivados.length})</button>
-        <button type="button" disabled={ocupado} onClick={()=>executar(carregarInventarios)}>Atualizar lista</button>
+    <div className="minimal-panel">
+      <div className="minimal-panel-head"><div><h2>Inventário completo ou parcial</h2><p>Contagem física por endereço. O saldo oficial só muda após sincronização confirmada.</p></div><button type="button" disabled={ocupado||!permissoes.operar||(modalidade==="parcial"&&!selecionados.length)||!enderecosOrdenados.length} onClick={criar}>+ Novo inventário</button></div>
+      <div className="inventory-extra">
+        <h3>Modalidade de inventário</h3>
+        <input placeholder="Nome do inventário (opcional)" value={nomeNovo} onChange={e=>setNomeNovo(e.target.value)} maxLength={150} disabled={ocupado||!permissoes.operar}/>
+        <div className="inventory-actions"><button type="button" disabled={ocupado} onClick={()=>setModalidade("completo")} aria-pressed={modalidade==="completo"}>Inventário completo {modalidade==="completo"?"✓":""}</button><button type="button" disabled={ocupado} onClick={()=>setModalidade("parcial")} aria-pressed={modalidade==="parcial"}>Inventário parcial {modalidade==="parcial"?"✓":""}</button></div>
+        {modalidade==="parcial"?<>
+          <div className="inventory-actions"><select value={selecaoTipo} disabled={ocupado} onChange={e=>setSelecaoTipo(e.target.value)}><option value="enderecos">Endereços individuais</option><option value="areas">Área inteira</option><option value="corredores">Corredor inteiro</option><option value="lados">Lado de um corredor</option></select><button type="button" disabled={ocupado} onClick={()=>setSelecionados([])}>Limpar seleção</button></div>
+          {selecaoTipo==="enderecos"?<><input placeholder="Buscar endereço, descrição ou área" value={buscaArea} onChange={e=>setBuscaArea(e.target.value)}/><div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{enderecosOrdenados.filter(e=>corresponde(`${e.codigo} ${e.descricao||""} ${e.area||""}`,buscaArea)).map(e=><label key={e.id} className="inventory-inline"><input type="checkbox" disabled={ocupado} checked={selecionados.includes(String(e.id))} onChange={ev=>setSelecionados(p=>ev.target.checked?[...new Set([...p,String(e.id)])]:p.filter(x=>x!==String(e.id)))}/>{e.codigo} — {e.descricao||e.area||"Endereço"}</label>)}</div></>:selecaoTipo==="areas"?<div className="inventory-actions">{[...new Set(enderecosOrdenados.map(e=>e.area))].sort().map(a=><button key={a} type="button" disabled={ocupado} onClick={()=>adicionarSelecao(enderecosOrdenados.filter(e=>e.area===a).map(e=>e.id))}>+ {a}</button>)}</div>:<div style={{display:"grid",gap:8}}>{corredores.map(c=><div key={c} className="inventory-actions"><strong>{c}</strong>{selecaoTipo==="corredores"?<button type="button" disabled={ocupado} onClick={()=>marcarArea(c,null)}>Adicionar corredor</button>:<>{["E","D"].map(l=><button key={l} type="button" disabled={ocupado||!enderecosOrdenados.some(e=>corredor(e)===c&&ladoDe(e,l))} onClick={()=>marcarArea(c,l)}>+ Lado {l}</button>)}</>}</div>)}</div>}
+          <p><strong>{selecionados.length} endereço(s) selecionado(s)</strong></p>
+          {selecionados.length>0&&<div className="inventory-actions" style={{maxHeight:150,overflowY:"auto"}}>{selecionados.map(id=><button type="button" key={id} disabled={ocupado} onClick={()=>setSelecionados(p=>p.filter(x=>x!==id))}>{localNome(id)} ×</button>)}</div>}
+        </>:<p>Todos os {enderecosOrdenados.length} endereços físicos ativos serão incluídos pelo banco.</p>}
       </div>
-      {mostrarArquivados&&<div className="inventory-extra">
-        <h3>Inventários arquivados — preservados no banco</h3>
-        {arquivados.length===0?<p>Nenhum inventário arquivado.</p>:arquivados.map(i=><div key={i.id} className="inventory-actions" style={{justifyContent:"space-between",marginBottom:8}}>
-          <span><strong>{i.nome}</strong> · {i.arquivo?.motivo||"Sem motivo"}</span>
-          <button type="button" disabled={ocupado} onClick={()=>restaurarInventario(i)}>Restaurar</button>
-        </div>)}
-      </div>}
-      {mensagem&&<p className="inventory-success" role="status">{mensagem}</p>}{erro&&<p className="inventory-error" role="alert">{erro}</p>}
+      <label>Inventário ativo ou histórico</label><select value={inventarioId} disabled={ocupado} onChange={e=>selecionarInventario(e.target.value)}><option value="">Selecione</option>{lista.map(i=><option key={i.id} value={i.id}>{i.nome} · {i.status}</option>)}</select>
+      <div className="inventory-actions" style={{marginTop:10,flexWrap:"wrap"}}>
+        {permissoes.admin&&<><button type="button" disabled={!podeArquivar||ocupado} onClick={()=>abrirConfirmacao("arquivar")}>Excluir da lista (arquivar)</button><button type="button" disabled={ocupado} onClick={()=>setMostrarArquivados(v=>!v)}>{mostrarArquivados?"Ocultar":"Ver"} inventários arquivados ({arquivos.length})</button></>}
+        <button type="button" disabled={ocupado} onClick={()=>executar(atualizarTudo)}>Atualizar lista e inventário</button>
+      </div>
+      {mostrarArquivados&&permissoes.admin&&<div className="inventory-extra"><h3>Inventários arquivados — preservados no banco</h3>{!arquivos.length?<p>Nenhum inventário arquivado.</p>:arquivos.map(i=><div className="inventory-actions" key={i.id}><span><strong>{i.nome}</strong> · {i.arquivo?.motivo}</span><button type="button" disabled={ocupado} onClick={()=>abrirConfirmacao("restaurar",i)}>Restaurar</button></div>)}</div>}
+      {ocupado&&<p role="status">Carregando / processando...</p>}{mensagem&&<p className="inventory-success" role="status">{mensagem}</p>}{erro&&<p className="inventory-error" role="alert">{erro}</p>}
+      {inventarioId&&!dados&&!ocupado&&<p className="inventory-error">Dados não carregados. Atualize a lista e o inventário antes de operar.</p>}
+      {dados&&!planejado&&<p className="inventory-error">Inventário anterior ao novo motor. Consulta e exportação disponíveis; alteração de contagens e sincronização bloqueadas.</p>}
     </div>
-    {inventarioId&&<>
-      <div className="minimal-cards inventory-metrics"><div><small>Endereços concluídos na seleção</small><strong>{enderecosSelecionados.filter(e=>status(e)==="concluido").length}/{enderecosSelecionados.length}</strong></div><div><small>Materiais contados</small><strong>{linhas.filter(x=>x.quantidade_contada!==null).length}/{linhas.length}</strong></div><div><small>Divergências</small><strong>{diferencas.length}</strong></div></div>
-      <div className="minimal-panel"><div className="minimal-panel-head"><h2>Contagem física</h2><label className="inventory-inline"><input type="checkbox" checked={cego} onChange={e=>setCego(e.target.checked)}/> Contagem cega</label></div>
-        <label>Filtrar endereços</label><select value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option><option value="pendente">Pendentes</option><option value="andamento">Em andamento</option><option value="concluido">Concluídos</option></select>
-        <label>Endereço / gaiola / posição</label><select value={enderecoId} onChange={e=>setEnderecoId(e.target.value)}><option value="">Selecione o endereço</option>{enderecosVisiveis.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao||e.area||""} ({status(e)})</option>)}</select>
-        {local&&<><p className="inventory-subtitle"><strong>{local.codigo}</strong> · {local.descricao||""} · {concluido?"CONCLUÍDO":status(local)==="andamento"?"EM ANDAMENTO":"PENDENTE"}</p>
-          {!previstos.length&&<p>Não havia materiais previstos aqui no início. Confira o local e adicione os encontrados, se houver.</p>}
-          {previstos.map(item=><div className="inventory-item" key={item.id}><strong>{nomeMaterial(item.material_id)}</strong>{!cego&&<small>Saldo na abertura: {item.quantidade_snapshot}</small>}<label>Quantidade física</label><div className="inventory-inputrow"><input type="number" min="0" step="any" placeholder="Quantidade encontrada" value={quantidades[item.id]??""} disabled={!aberto||concluido||ocupado} onChange={e=>setQuantidades(p=>({...p,[item.id]:e.target.value}))}/><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>salvar(item)}>Salvar</button><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>setQuantidades(p=>({...p,[item.id]:"0"}))}>Não encontrado (0)</button></div><label>Observação</label><input value={observacoes[item.id]??""} disabled={!aberto||concluido||ocupado} onChange={e=>setObservacoes(p=>({...p,[item.id]:e.target.value}))} placeholder="Avaria, etiqueta, localização..."/>{item.quantidade_contada!==null&&<div className="inventory-actions"><small className="inventory-success">Salvo: {item.quantidade_contada}</small><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>restaurar(item)}>Restaurar anterior</button><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>desfazerSalvamento(item)}>Desfazer salvamento</button></div>}</div>)}
-          <div className="inventory-extra"><h3>Materiais adicionais encontrados</h3><p>Adicione quantos materiais inesperados forem necessários, um por vez.</p><input placeholder="Buscar por código ou nome" value={busca} onChange={e=>{setBusca(e.target.value);setExtra(p=>({...p,material_id:""}));}} disabled={!aberto||concluido}/><select value={extra.material_id} disabled={!aberto||concluido} onChange={e=>setExtra(p=>({...p,material_id:e.target.value}))}><option value="">Selecione o material</option>{materiaisEncontraveis.map(m=><option key={m.id} value={m.id}>{m.codigo} — {m.descricao}</option>)}</select><input type="number" min="0" step="any" placeholder="Quantidade encontrada" value={extra.quantidade} disabled={!aberto||concluido} onChange={e=>setExtra(p=>({...p,quantidade:e.target.value}))}/><input placeholder="Observação" value={extra.observacao} disabled={!aberto||concluido} onChange={e=>setExtra(p=>({...p,observacao:e.target.value}))}/><button type="button" disabled={!aberto||concluido||ocupado} onClick={adicionar}>+ Adicionar material</button></div>
-          {adicionais.map(item=><div className="inventory-item" key={item.id}><strong>{nomeMaterial(item.material_id)}</strong><small>Material adicional · {item.quantidade_contada} unidades</small><div className="inventory-actions"><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>{setQuantidades(p=>({...p,[item.id]:String(item.quantidade_contada??"")}));setObservacoes(p=>({...p,[item.id]:item.observacao||""}));}}>Preparar correção</button><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>removerExtra(item)}>Remover item</button>{item.quantidade_contada!==null&&<button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>desfazerSalvamento(item)}>Desfazer salvamento</button>}</div><input type="number" min="0" step="any" disabled={!aberto||concluido||ocupado} value={quantidades[item.id]??""} onChange={e=>setQuantidades(p=>({...p,[item.id]:e.target.value}))}/><input placeholder="Observação" disabled={!aberto||concluido||ocupado} value={observacoes[item.id]??""} onChange={e=>setObservacoes(p=>({...p,[item.id]:e.target.value}))}/><button type="button" disabled={!aberto||concluido||ocupado} onClick={()=>salvar(item)}>Salvar correção</button></div>)}
-          <div className="inventory-actions">{concluido?<button type="button" disabled={!aberto||ocupado} onClick={reabrir}>Reabrir endereço</button>:<button type="button" disabled={!aberto||ocupado} onClick={concluir}>Concluir endereço</button>}<button type="button" disabled={!aberto||ocupado} onClick={zerar}>Zerar contagem do endereço</button>{proximo&&<button type="button" onClick={()=>{setFiltro("todos");setEnderecoId(String(proximo.id));}}>Próximo endereço →</button>}</div>
-          <div className="inventory-actions"><button type="button" disabled={!aberto||ocupado} onClick={()=>iniciarRevisao([enderecoId])}>Finalizar e sincronizar este endereço (revisar)</button></div>
-          <p><small>Salvamento parcial: cada material salvo permanece no Supabase. A gaiola só é concluída ao clicar em “Concluir endereço”.</small></p>
+    {dados&&<>
+      <div className="minimal-cards inventory-metrics"><div><small>Endereços concluídos</small><strong>{concluidos.length}/{escopoEnderecos.length}</strong></div><div><small>Materiais contados</small><strong>{linhas.filter(x=>x.quantidade_contada!=null).length}/{linhas.length}</strong></div><div><small>Divergências</small><strong>{diferencas.length}</strong></div><div><small>Endereços sincronizados</small><strong>{sincronizados.length}/{escopoEnderecos.length}</strong></div></div>
+      <div className="minimal-panel"><div className="minimal-panel-head"><div><h2>Contagem física</h2><p>{ativo?.nome} · {dados.planejamento?.modalidade||"Histórico"}</p></div><label className="inventory-inline"><input type="checkbox" checked={cego} onChange={e=>setCego(e.target.checked)}/> Contagem cega</label></div>
+        <label>Filtrar endereços</label><select value={filtro} disabled={ocupado} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option><option value="pendente">Pendentes</option><option value="andamento">Em andamento</option><option value="concluido">Concluídos</option><option value="sincronizado">Sincronizados</option></select>
+        <label>Endereço / gaiola / posição</label><select value={enderecoId} disabled={ocupado} onChange={e=>escolherEndereco(e.target.value)}><option value="">Selecione o endereço</option>{enderecoVisivel.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao||e.area||""} ({statusNome(status(e.id))})</option>)}</select>
+        {local&&<>
+          <p className="inventory-subtitle"><strong>{local.codigo}</strong> · {local.descricao||""} · {statusNome(enderecoEstado)}</p>
+          {!itens.length&&<p>Não há materiais previstos neste endereço. Confira o local antes de concluir.</p>}
+          {itens.length>0&&<input placeholder="Buscar material neste endereço" value={buscaItem} onChange={e=>setBuscaItem(e.target.value)}/>}
+          {itens.filter(x=>corresponde(nomeMaterial(x.material_id),buscaItem)).map(item=><div className="inventory-item" key={item.id}><strong>{nomeMaterial(item.material_id)}</strong>{item.tipo==="extra"&&<small>Material adicional</small>}{!cego&&<small>Saldo na abertura: {item.quantidade_snapshot}</small>}
+            <label>Quantidade física</label><div className="inventory-inputrow"><input inputMode="decimal" placeholder="Quantidade encontrada" value={quantidade(item)} disabled={!editavel||ocupado} onChange={e=>setQuantidades(p=>({...p,[chave(item)]:e.target.value}))}/><button type="button" disabled={!editavel||ocupado} onClick={()=>salvar(item)}>Salvar</button><button type="button" disabled={!editavel||ocupado} onClick={()=>setQuantidades(p=>({...p,[chave(item)]:"0"}))}>Não encontrado (0)</button></div>
+            <label>Observação</label><input value={observacao(item)} maxLength={1000} disabled={!editavel||ocupado} onChange={e=>setObservacoes(p=>({...p,[chave(item)]:e.target.value}))} placeholder="Avaria, etiqueta, localização..."/>
+            {item.quantidade_contada!=null&&<div className="inventory-actions"><small className="inventory-success">Salvo: {item.quantidade_contada}</small><button type="button" disabled={!editavel||ocupado} onClick={()=>abrirConfirmacao("desfazer",item)}>Desfazer salvamento</button></div>}
+            {Number(item.rodada)>0&&<button type="button" disabled={!editavel||ocupado} onClick={()=>abrirConfirmacao("restaurarItem",item)}>Restaurar anterior</button>}
+            {item.quantidade_contada!=null&&<div><label>Segunda contagem {segunda(item)!=null?`· registrada: ${segunda(item)}`:""}</label><div className="inventory-inputrow"><input inputMode="decimal" aria-label="Segunda contagem" placeholder="Quantidade da recontagem" value={segundas[chave(item)]??""} disabled={!editavel||ocupado} onChange={e=>setSegundas(p=>({...p,[chave(item)]:e.target.value}))}/><button type="button" disabled={!editavel||ocupado} onClick={()=>salvarSegunda(item)}>Salvar 2ª</button></div></div>}
+          </div>)}
+          {editavel&&<div className="inventory-extra"><h3>Materiais adicionais encontrados</h3><input placeholder="Buscar por código, nome, cor ou família" value={busca} onChange={e=>{setBusca(e.target.value);setExtra(p=>({...p,material_id:""}));}} disabled={ocupado}/><select value={extra.material_id} disabled={ocupado} onChange={e=>setExtra(p=>({...p,material_id:e.target.value}))}><option value="">Selecione o material</option>{materiaisEncontraveis.map(m=><option key={m.id} value={m.id}>{nomeMaterial(m.id)}</option>)}</select><input inputMode="decimal" placeholder="Quantidade encontrada" value={extra.quantidade} disabled={ocupado} onChange={e=>setExtra(p=>({...p,quantidade:e.target.value}))}/><input placeholder="Observação" maxLength={1000} value={extra.observacao} disabled={ocupado} onChange={e=>setExtra(p=>({...p,observacao:e.target.value}))}/><button type="button" disabled={ocupado} onClick={adicionar}>+ Adicionar material</button></div>}
+          <div className="inventory-actions">
+            {enderecoEstado==="concluido"?<button type="button" disabled={!aberto||ocupado} onClick={()=>executar(()=>operar("REABRIR"))}>Reabrir endereço</button>:<button type="button" disabled={!editavel||ocupado} onClick={concluir}>Concluir endereço</button>}
+            {permissoes.admin&&<button type="button" disabled={!aberto||enderecoEstado==="sincronizado"||ocupado} onClick={()=>abrirConfirmacao("reiniciar")}>Reiniciar contagem do endereço</button>}
+            {proximo&&<button type="button" disabled={ocupado} onClick={()=>{setFiltro("todos");escolherEndereco(String(proximo.id));}}>Próximo endereço →</button>}
+            <button type="button" disabled={!aberto||ocupado||enderecoEstado!=="concluido"} onClick={()=>revisarAlvos([enderecoId])}>Revisar sincronização deste endereço</button>
+          </div>
+          <p><small>Cada contagem salva fica registrada. Uma recontagem válida substitui a primeira somente na apuração final. Alterar a primeira invalida a recontagem anterior.</small></p>
         </>}
       </div>
-      <div className="minimal-panel"><div className="minimal-panel-head"><h2>Finalização por etapas</h2></div><p>Funciona tanto no inventário completo quanto no parcial. Você pode salvar agora e continuar amanhã, ou revisar somente os endereços que já contou.</p><div className="inventory-actions"><button type="button" disabled={!aberto||ocupado} onClick={()=>iniciarRevisao(enderecosSelecionados.filter(e=>status(e)==="concluido").map(e=>e.id))}>Revisar endereços concluídos para sincronizar</button></div>
-      {revisarSync&&<div className="inventory-extra"><h3>Prévia de sincronização — {syncAlvos.length} endereço(s)</h3><p>Somente os endereços selecionados estão nesta revisão. Nenhuma quantidade oficial foi alterada.</p><div className="minimal-table-scroll"><table><thead><tr><th>Endereço</th><th>Material</th><th>Saldo na abertura</th><th>Contado</th><th>Diferença histórica</th></tr></thead><tbody>{linhas.filter(x=>syncAlvos.includes(String(x.endereco_id))).map(x=><tr key={x.id}><td>{mapaEnderecos.get(String(x.endereco_id))?.codigo}</td><td>{nomeMaterial(x.material_id)}</td><td>{x.quantidade_snapshot}</td><td>{x.quantidade_contada??"Pendente"}</td><td>{x.quantidade_contada===null?"—":Number(x.quantidade_contada)-Number(x.quantidade_snapshot)}</td></tr>)}</tbody></table></div><p className="inventory-error">A sincronização oficial está bloqueada até instalar e validar a rotina transacional no Supabase, com verificação das movimentações após a contagem e prevenção de ajustes duplicados. A diferença exibida é apenas histórica.</p><button type="button" disabled title="Aguardando validação da rotina segura de sincronização">Confirmar e sincronizar (aguardando configuração)</button><button type="button" onClick={()=>setRevisarSync(false)}>Fechar revisão</button></div>}</div>
-      <div className="minimal-panel"><div className="minimal-panel-head"><h2>Revisão e histórico</h2><div className="inventory-actions"><button type="button" onClick={()=>setRevisao(v=>!v)}>{revisao?"Ocultar":"Ver divergências"}</button><button type="button" onClick={()=>executar(async()=>{await carregarHistorico();setMostrarHistorico(v=>!v);})}>Histórico</button></div></div>
-        {revisao&&<><p>Diferenças comparadas ao saldo da abertura. Movimentações posteriores exigem conciliação antes de aprovar ajustes.</p><div className="minimal-table-scroll"><table><thead><tr><th>Gaiola</th><th>Material</th><th>Inicial</th><th>Contado</th><th>Diferença</th><th>Recontagem</th></tr></thead><tbody>{diferencas.map(x=><tr key={x.id}><td>{mapaEnderecos.get(String(x.endereco_id))?.codigo}</td><td>{nomeMaterial(x.material_id)}</td><td>{x.quantidade_snapshot}</td><td>{x.quantidade_contada}</td><td>{Number(x.quantidade_contada)-Number(x.quantidade_snapshot)}</td><td><input aria-label="Segunda contagem" type="number" min="0" step="any" value={segundas[x.id]??""} onChange={e=>setSegundas(p=>({...p,[x.id]:e.target.value}))} disabled={!aberto||ocupado}/><button type="button" disabled={!aberto||ocupado} onClick={()=>salvarSegunda(x)}>Salvar 2ª</button></td></tr>)}{!diferencas.length&&<tr><td colSpan={6}>Nenhuma divergência registrada.</td></tr>}</tbody></table></div></>}
-        {mostrarHistorico&&<div className="minimal-table-scroll"><table><thead><tr><th>Data</th><th>Ação</th><th>Antes</th><th>Depois</th><th>Usuário</th></tr></thead><tbody>{historico.map(h=><tr key={h.id}><td>{new Date(h.criado_em).toLocaleString("pt-BR")}</td><td>{h.acao}</td><td>{h.valor_anterior??"—"}</td><td>{h.valor_novo??"—"}</td><td>{h.usuario_id?.slice(0,8)||"—"}</td></tr>)}</tbody></table></div>}
-        <div className="inventory-actions"><button type="button" onClick={exportarCsv}>Exportar Excel (CSV)</button><button type="button" onClick={()=>window.print()}>Salvar como PDF / Imprimir</button></div>
-        <p><small>O CSV abre no Excel. O PDF usa a função de impressão do navegador. Nenhuma destas ações altera o estoque.</small></p>
+      <div className="minimal-panel"><div className="minimal-panel-head"><h2>Finalização por etapas</h2></div><p>Selecione endereços concluídos e ainda não sincronizados.</p>
+        <div className="inventory-actions"><button type="button" disabled={!aberto||ocupado||!aptos.length} onClick={()=>{setPrevia(null);setSyncAlvos(aptos.map(e=>String(e.id)));}}>Selecionar todos concluídos</button><button type="button" disabled={ocupado} onClick={()=>{setSyncAlvos([]);setPrevia(null);}}>Limpar seleção</button></div>
+        {aptos.length>0&&<>
+          <div className="inventory-actions">{[...new Set(aptos.map(e=>e.area).filter(Boolean))].sort().map(a=><button key={a} type="button" disabled={ocupado||!aberto} onClick={()=>{setPrevia(null);setSyncAlvos(p=>[...new Set([...p,...aptos.filter(e=>e.area===a).map(e=>String(e.id))])]);}}>+ Área {a}</button>)}</div>
+          <div className="inventory-actions">{[...new Set(aptos.map(corredor))].filter(Boolean).sort().map(c=><span key={c} className="inventory-actions">{["E","D"].filter(l=>aptos.some(e=>corredor(e)===c&&ladoDe(e,l))).map(l=><button key={l} disabled={ocupado||!aberto} type="button" onClick={()=>{setPrevia(null);setSyncAlvos(p=>[...new Set([...p,...aptos.filter(e=>corredor(e)===c&&ladoDe(e,l)).map(e=>String(e.id))])]);}}>+ {c} lado {l}</button>)}</span>)}</div>
+          <div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{aptos.map(e=><label key={e.id} className="inventory-inline"><input type="checkbox" disabled={ocupado||!aberto} checked={syncAlvos.includes(String(e.id))} onChange={ev=>{setPrevia(null);setSyncAlvos(p=>ev.target.checked?[...new Set([...p,String(e.id)])]:p.filter(id=>id!==String(e.id)));}}/>{e.codigo} — {e.descricao||e.area||""}</label>)}</div>
+        </>}
+        <div className="inventory-actions"><button type="button" disabled={!aberto||ocupado||!syncAlvos.length||syncAlvos.some(id=>status(id)!=="concluido")} onClick={()=>revisarAlvos(syncAlvos)}>Gerar prévia ({syncAlvos.length})</button></div>
+        {previa&&<div className="inventory-extra"><h3>Prévia de sincronização — {previa.alvos.length} endereço(s)</h3><p>{previa.alvos.map(localNome).join(", ")}</p><p className={previa.apto?"inventory-success":"inventory-error"}>{previa.apto?"Prévia aprovada pelo banco. Nenhum saldo foi alterado ainda.":"Sincronização bloqueada pelo banco."}</p>{(previa.motivos||[]).map((m,i)=><p key={i} className="inventory-error">{m}</p>)}
+          <div className="minimal-table-scroll"><table><thead><tr><th>Endereço</th><th>Material</th><th>Saldo abertura</th><th>Saldo atual</th><th>1ª contagem</th><th>2ª contagem</th><th>Final</th><th>Ajuste proposto</th></tr></thead><tbody>{previa.itens.map(x=><tr key={x.item_id}><td>{localNome(x.endereco_id)}</td><td>{nomeMaterial(x.material_id)}</td><td>{x.snapshot}</td><td>{x.saldo}</td><td>{x.primeira??"Pendente"}</td><td>{x.segunda??"—"}</td><td>{x.final??"Pendente"}</td><td>{x.final==null?"—":Number((Number(x.final)-Number(x.saldo)).toFixed(3))}</td></tr>)}</tbody></table></div>
+          {!previa.itens.length&&<p>Os endereços revisados não possuem materiais registrados.</p>}
+          <div className="inventory-actions"><button type="button" disabled={ocupado||!aberto||!permissoes.admin||!previa.apto||!previa.token} onClick={()=>abrirConfirmacao("sincronizar")}>Confirmar e sincronizar estoque oficial</button><button type="button" disabled={ocupado} onClick={()=>setPrevia(null)}>Fechar revisão</button></div>{!permissoes.admin&&<small>Somente administrador pode confirmar a sincronização.</small>}
+        </div>}
+      </div>
+      <div className="minimal-panel"><div className="minimal-panel-head"><h2>Revisão e histórico</h2><div className="inventory-actions"><button type="button" onClick={()=>setRevisao(v=>!v)}>{revisao?"Ocultar":"Ver divergências"}</button><button type="button" disabled={ocupado} onClick={carregarHistorico}>{historico?"Ocultar histórico":"Histórico"}</button></div></div>
+        {revisao&&<><p>Comparação com o saldo de abertura. A prévia do banco determina o ajuste oficial.</p><div className="minimal-table-scroll"><table><thead><tr><th>Gaiola</th><th>Material</th><th>Inicial</th><th>1ª contagem</th><th>2ª contagem</th><th>Final</th><th>Diferença</th></tr></thead><tbody>{diferencas.map(x=><tr key={x.id}><td>{localNome(x.endereco_id)}</td><td>{nomeMaterial(x.material_id)}</td><td>{x.quantidade_snapshot}</td><td>{x.quantidade_contada}</td><td>{segunda(x)??"—"}</td><td>{valorFinal(x)}</td><td>{Number((Number(valorFinal(x))-Number(x.quantidade_snapshot)).toFixed(3))}</td></tr>)}{!diferencas.length&&<tr><td colSpan={7}>Nenhuma divergência registrada.</td></tr>}</tbody></table></div></>}
+        {historico&&<div className="minimal-table-scroll"><table><thead><tr><th>Data</th><th>Endereço</th><th>Ação</th><th>Antes</th><th>Depois</th><th>Usuário</th></tr></thead><tbody>{historico.map(h=><tr key={h.origem+":"+h.id}><td>{new Date(h.criado_em).toLocaleString("pt-BR")}</td><td>{h.endereco_id?localNome(h.endereco_id):"—"}</td><td>{h.acao}{h.geracao!=null?` · geração ${h.geracao}`:""}</td><td>{h.valor_anterior??h.dados_anteriores?.item?.quantidade_contada??"—"}</td><td>{h.valor_novo??h.dados_posteriores?.item?.quantidade_contada??"—"}</td><td>{h.usuario_id?.slice(0,8)||"—"}</td></tr>)}</tbody></table>{!historico.length&&<p>Nenhuma operação registrada.</p>}</div>}
+        <div className="inventory-actions"><button type="button" disabled={ocupado} onClick={exportarCsv}>Exportar Excel (CSV)</button><button type="button" disabled={ocupado} onClick={()=>window.print()}>Salvar como PDF / Imprimir</button></div>
       </div>
     </>}
   </section>;
@@ -1591,7 +1700,7 @@ export default function Home() {
                 })}
               </section>
             ) : aba === "inventario" ? (
-              <InventarioPorEndereco materiais={materiais} enderecos={enderecos} sessao={sessao} />
+              <InventarioPorEndereco materiais={materiais} enderecos={enderecos} sessao={sessao} onEstoqueAlterado={()=>setRecarregar(n=>n+1)} />
             ) : aba === "planta" ? (
               <section>
                 <div className="roma-kicker">Módulo 03 / mapa físico</div>
