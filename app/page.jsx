@@ -1644,7 +1644,7 @@ function romaEnderecamentoResumo(locais, vinculos, enderecosByCode, referenciaSe
   const detalhe=codigo=>vinculados.some(v=>v.codigo_endereco===codigo&&String(v.criterio??"").startsWith("LEVANTAMENTO 04/12/2026 - VERNIZ DIAMANTE G04 INFERIOR"))?" · Gaiola 04 inferior (referência)":"";
   return {fisicos,virtuais,vinculados,semSaldoLocal,referenciasGrupo,referenciaSemGaiola,localConhecido,divergencias,detalhe};
 }
-function romaSugestoesDestino(mat, enderecos, vinculos, saldos, referenciasSemGaiola) {
+function romaSugestoesDestino(mat, enderecos, vinculos, saldos, referenciasSemGaiola, preferencias=[]) {
   if(!mat)return {candidatos:[],automatico:""};
   const ativos=enderecos.filter(e=>e.ativo!==false&&!romaMapaVirtual(e));
   const links=vinculos.filter(v=>v.codigo_material===mat.codigo);
@@ -1658,7 +1658,9 @@ function romaSugestoesDestino(mat, enderecos, vinculos, saldos, referenciasSemGa
   const temRefSemGaiola=referenciasSemGaiola.some(r=>r.codigo_material===mat.codigo);
   const conflito=ativos.some(e=>comSaldo.has(String(e.id))&&(rejeitados.has(e.codigo)||(confirmados.size+grupos.size>0&&!confirmados.has(e.codigo)&&!grupos.has(e.codigo))));
   const automatico=unico&&!conflito&&!temRefSemGaiola&&(confirmados.has(unico.codigo)||(!grupos.size&&!confirmados.size&&comSaldo.has(String(unico.id))))?String(unico.id):"";
-  return {candidatos,automatico};
+  const preferencia=preferencias.find(p=>String(p.material_id)===String(mat.id));
+  const preferido=preferencia&&ativos.find(e=>String(e.id)===String(preferencia.endereco_id)&&confirmados.has(e.codigo));
+  return {candidatos,automatico:preferido?String(preferido.id):automatico};
 }
 function romaMapaModelo({materiais=[],enderecos=[],vinculos=[],saldos=[],parametros=[],familiaMaterial=()=>"",referenciasSemGaiola=[]}) {
   const mp=new Map(materiais.map(m=>[String(m.id),m]));
@@ -3013,8 +3015,209 @@ function ComprasEntregas() {
   </section>;
 }
 
+function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,correspondeMaterial,nomeCompletoMaterial,quantidadeComUnidade,onAtualizar,carregando,materialInicial}) {
+  const [selecionado,setSelecionado]=useState("");
+  const [busca,setBusca]=useState("");
+  const [area,setArea]=useState("todas");
+  const [status,setStatus]=useState("ativos");
+  const [consulta,setConsulta]=useState("");
+  const [limite,setLimite]=useState(50);
+  const [marcados,setMarcados]=useState([]);
+  const [modo,setModo]=useState("");
+  const [novoCodigo,setNovoCodigo]=useState("");
+  const [novaArea,setNovaArea]=useState("");
+  const [novaDescricao,setNovaDescricao]=useState("");
+  const [transferencia,setTransferencia]=useState(null);
+  const [destino,setDestino]=useState("");
+  const [q,setQ]=useState("");
+  const [ocupado,setOcupado]=useState(false);
+  const [mensagem,setMensagem]=useState("");
+  const [falha,setFalha]=useState("");
+  const [historico,setHistorico]=useState([]);
+  const [mostrarHistorico,setMostrarHistorico]=useState(false);
+  const [erroHistorico,setErroHistorico]=useState("");
+  const pendente=useRef(null),trava=useRef(false);
+  const btn={padding:"9px 12px",border:"1px solid #48616a",borderRadius:7,background:"#1a2d36",color:"#c9e8e9",fontWeight:600,cursor:"pointer",fontSize:13};
+  const principal={...btn,background:"#55b1b7",borderColor:"#61c0c4",color:"#0e252c"};
+  const perigo={...btn,borderColor:"#925c5a",color:"#f4aaaa"};
+  const painel={border:"1px solid #304650",background:"#131f29",borderRadius:10,padding:14,minWidth:0};
+  const grid={display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10};
+  const todos=enderecos.filter(e=>!romaMapaVirtual(e));
+  const atual=todos.find(e=>String(e.id)===String(selecionado));
+  const ativos=materiais.filter(m=>m.ativo!==false);
+  const byId=new Map(materiais.map(m=>[String(m.id),m]));
+  const byCode=new Map(materiais.map(m=>[m.codigo,m]));
+  const pref=new Map(preferencias.map(p=>[String(p.material_id),String(p.endereco_id)]));
+  const saldo=(mid,eid)=>saldos.filter(s=>String(s.material_id)===String(mid)&&String(s.endereco_id)===String(eid)).reduce((sum,s)=>sum+Number(s.quantidade||0),0);
+  const saldoGeral=mid=>saldos.filter(s=>String(s.material_id)===String(mid)).reduce((sum,s)=>sum+Number(s.quantidade||0),0);
+  const ocupada=e=>saldos.some(s=>String(s.endereco_id)===String(e.id)&&Number(s.quantidade)!==0);
+  const ativosNaPos=e=>vinculos.filter(v=>v.codigo_endereco===e.codigo&&v.situacao!=="rejeitado");
+  const areas=[...new Set(todos.map(e=>e.area))].sort();
+  const lista=todos.filter(e=>{
+    if(area!=="todas"&&e.area!==area)return false;
+    if(status==="ativos"&&e.ativo===false)return false;
+    if(status==="inativos"&&e.ativo!==false)return false;
+    if(status==="vazios"&&(e.ativo===false||ocupada(e)))return false;
+    if(!busca.trim())return true;
+    if(romaMapaCorresponde(e.codigo+" "+e.area+" "+e.descricao,busca))return true;
+    return ativosNaPos(e).some(v=>{const m=byCode.get(v.codigo_material);return m&&correspondeMaterial(m,busca);})||
+      saldos.some(s=>String(s.endereco_id)===String(e.id)&&Number(s.quantidade)>0&&byId.get(String(s.material_id))&&correspondeMaterial(byId.get(String(s.material_id)),busca));
+  });
+  const links=atual?ativosNaPos(atual):[];
+  const ids=new Set([...links.map(v=>String(byCode.get(v.codigo_material)?.id||"")).filter(Boolean),
+    ...saldos.filter(s=>atual&&String(s.endereco_id)===String(atual.id)&&Number(s.quantidade)!==0).map(s=>String(s.material_id))]);
+  const itens=[...ids].map(id=>{const m=byId.get(id);return {m,id,l:links.find(v=>v.codigo_material===m?.codigo),q:saldo(id,atual?.id)};})
+    .filter(i=>i.m).sort((a,b)=>nomeCompletoMaterial(a.m).localeCompare(nomeCompletoMaterial(b.m),"pt-BR"));
+  const candidatos=ativos.filter(m=>!consulta.trim()||correspondeMaterial(m,consulta));
+  const destinosTransferencia=transferencia?todos.filter(e=>e.ativo!==false&&String(e.id)!==String(atual?.id)&&vinculos.some(v=>v.codigo_material===transferencia.codigo&&v.codigo_endereco===e.codigo&&v.situacao==="confirmado")):[];
+  useEffect(()=>{if(materialInicial){setBusca(materialInicial);setConsulta(materialInicial);}},[materialInicial]);
+  useEffect(()=>{setLimite(50)},[consulta]);
+  useEffect(()=>{
+    if(!mostrarHistorico||!selecionado)return;
+    let alive=true;setHistorico([]);setErroHistorico("");
+    supabase.rpc("roma13_historico_endereco",{p_endereco_id:selecionado}).then(({data,error})=>{
+      if(alive){if(error)setErroHistorico(error.message);else setHistorico(Array.isArray(data)?data:[]);}
+    });return()=>{alive=false};
+  },[mostrarHistorico,selecionado,carregando]);
+  function limpar(){setMensagem("");setFalha("");}
+  function abrir(e){if(ocupado)return;limpar();setSelecionado(String(e.id));setModo("");setMarcados([]);setTransferencia(null);setDestino("");setQ("");setMostrarHistorico(false);pendente.current=null;}
+  async function operar(acao,dados){
+    if(trava.current)return null;trava.current=true;setOcupado(true);limpar();
+    try{
+      const {data,error}=await supabase.rpc("roma13_endereco_operar",{p_acao:acao,p_dados:dados});
+      if(error)throw new Error(error.message);
+      if(!data||!["ok","ja_registrada"].includes(data.status))throw new Error("Resultado nao confirmado.");
+      setMensagem("Alteração registrada com sucesso.");onAtualizar();return data;
+    }catch(e){setFalha(e.message||"Não foi possível confirmar. Atualize antes de repetir.");return null;}
+    finally{setOcupado(false);trava.current=false;}
+  }
+  async function criarOuEditar(){
+    if(!novaDescricao.trim())return setFalha("Informe a descrição do endereço.");
+    const r=await operar(modo==="criar"?"CRIAR":"EDITAR",{endereco_id:atual?.id,codigo:novoCodigo,area:novaArea,descricao:novaDescricao});
+    if(r){if(modo==="criar"){setSelecionado(String(r.endereco_id));setArea("todas");setStatus("ativos");setBusca("");}setModo("");}
+  }
+  async function vincular(){
+    if(!atual||!marcados.length)return;
+    const r=await operar("VINCULAR",{endereco_id:atual.id,material_ids:marcados});
+    if(r){setMarcados([]);setConsulta("");setModo("");}
+  }
+  function iniciarTransferencia(m){
+    limpar();setTransferencia(m);setQ("");setDestino("");pendente.current=null;setModo("transferir");
+  }
+  async function transferir(){
+    if(!atual||!transferencia||!destino)return setFalha("Selecione o destino.");
+    const quantidade=Number(q.trim().replace(",","."));
+    if(!Number.isFinite(quantidade)||quantidade<=0||quantidade>saldo(transferencia.id,atual.id))
+      return setFalha("Informe quantidade positiva disponível na origem.");
+    const e=todos.find(e=>String(e.id)===String(destino));
+    if(!window.confirm("Confirmar transferência de "+quantidadeComUnidade(quantidade,transferencia.id,transferencia)+" de "+atual.codigo+" para "+e?.codigo+"?"))return;
+    const chave=[atual.id,transferencia.id,destino,quantidade].join("|");
+    if(pendente.current?.chave!==chave)pendente.current={chave,id:crypto.randomUUID()};
+    const r=await operar("TRANSFERIR",{endereco_id:atual.id,material_id:transferencia.id,destino_id:destino,quantidade,operacao_id:pendente.current.id});
+    if(r){pendente.current=null;setModo("");setTransferencia(null);setQ("");setDestino("");}
+  }
+  const cancelar=()=>{setModo("");setMarcados([]);setTransferencia(null);limpar();};
+  return <section style={{display:"grid",gap:14}} aria-label="Central de Endereços">
+    <div style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+      <h2 style={{margin:0}}>Central de Endereços</h2>
+      <button type="button" disabled={ocupado||carregando} style={principal} onClick={()=>{limpar();setModo("criar");setNovoCodigo("");setNovaArea(area==="todas"?"":area);setNovaDescricao("");}}>+ Novo endereço</button>
+    </div>
+    <div style={grid}>
+      <input style={fieldStyle} aria-label="Pesquisar endereços" placeholder="Pesquisar endereço ou material" value={busca} onChange={e=>setBusca(e.target.value)}/>
+      <select style={fieldStyle} aria-label="Filtrar área" value={area} onChange={e=>setArea(e.target.value)}><option value="todas">Todas as áreas</option>{areas.map(a=><option key={a} value={a}>{a}</option>)}</select>
+      <select style={fieldStyle} aria-label="Filtrar situação" value={status} onChange={e=>setStatus(e.target.value)}><option value="ativos">Endereços ativos</option><option value="vazios">Sem saldo</option><option value="inativos">Inativos</option><option value="todos">Todos</option></select>
+    </div>
+    {mensagem&&<p role="status" style={{color:"#8fe5bc",margin:0}}>{mensagem}</p>}
+    {falha&&<p role="alert" style={{color:"#ffabab",margin:0}}>{falha}</p>}
+    {modo==="criar"&&<div style={painel}>
+      <h3 style={{marginTop:0}}>Cadastrar endereço físico</h3>
+      <div style={grid}>
+        <label>Área / setor<input style={fieldStyle} value={novaArea} onChange={e=>setNovaArea(e.target.value.toUpperCase())} placeholder="A03 ou novo setor" maxLength={30}/></label>
+        <label>Código da posição<input style={fieldStyle} value={novoCodigo} onChange={e=>setNovoCodigo(e.target.value.toUpperCase())} placeholder="Código físico" maxLength={80}/></label>
+        <label>Descrição<input style={fieldStyle} value={novaDescricao} onChange={e=>setNovaDescricao(e.target.value)} placeholder="Corredor, lado, nível, posição" maxLength={500}/></label>
+      </div>
+      <div style={{display:"flex",gap:8,marginTop:12}}><button type="button" style={principal} disabled={ocupado||carregando||!novoCodigo.trim()||!novaArea.trim()||!novaDescricao.trim()} onClick={criarOuEditar}>Cadastrar</button><button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button></div>
+    </div>}
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(280px,1fr))",gap:14,alignItems:"start"}}>
+      <div style={painel}>
+        <div style={{fontSize:13,color:"#a6bec6",marginBottom:10}}>{lista.length} posições</div>
+        <div style={{maxHeight:560,overflowY:"auto",display:"grid",gap:8}}>
+          {lista.map(e=><button type="button" key={e.id} disabled={ocupado} onClick={()=>abrir(e)} style={{...btn,textAlign:"left",padding:11,borderColor:String(e.id)===String(selecionado)?"#55b1b7":"#344955",background:String(e.id)===String(selecionado)?"#22434b":"#192a34"}}>
+            <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><strong>{e.codigo}</strong><small style={{color:e.ativo===false?"#f7bc85":ocupada(e)?"#84d7ba":"#acc5ce"}}>{e.ativo===false?"Inativo":ocupada(e)?"Com saldo":"Sem saldo"}</small></div>
+            <div style={{fontSize:12,color:"#c0d1d6",marginTop:5}}>{e.descricao}</div><small style={{color:"#9eb8c1"}}>{ativosNaPos(e).length} vínculos</small>
+          </button>)}
+          {!lista.length&&<p style={{color:"#a6bec6"}}>Nenhuma posição encontrada.</p>}
+        </div>
+      </div>
+      <div style={painel}>
+        {!atual?<p style={{color:"#a6bec6"}}>Selecione um endereço para gerenciar seus materiais.</p>:<>
+          <h3 style={{margin:"0 0 5px"}}>{atual.codigo}</h3><p style={{color:"#b9cdd3",margin:"0 0 12px"}}>{atual.descricao}</p>
+          <div style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:14}}>
+            <button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>{limpar();setNovaDescricao(atual.descricao||"");setModo("editar");}}>Editar descrição</button>
+            <button type="button" style={btn} onClick={()=>setMostrarHistorico(v=>!v)}>{mostrarHistorico?"Fechar histórico":"Histórico de alterações"}</button>
+            {atual.ativo!==false?<><button type="button" style={principal} disabled={ocupado||carregando} onClick={()=>{limpar();setMarcados([]);setModo("vincular");}}>+ Adicionar materiais</button><button type="button" style={perigo} disabled={ocupado||carregando||ocupada(atual)} title={ocupada(atual)?"Transfira os saldos antes de desativar":""} onClick={()=>{if(window.confirm("Desativar "+atual.codigo+"? O histórico será mantido."))operar("DESATIVAR",{endereco_id:atual.id});}}>Desativar endereço</button></>:<button type="button" style={principal} disabled={ocupado||carregando} onClick={()=>operar("REATIVAR",{endereco_id:atual.id})}>Reativar endereço</button>}
+          </div>
+          {modo==="editar"&&<div style={{...painel,marginBottom:12}}><label>Descrição<input style={fieldStyle} value={novaDescricao} onChange={e=>setNovaDescricao(e.target.value)} maxLength={500}/></label><div style={{display:"flex",gap:8,marginTop:8}}><button type="button" style={principal} disabled={ocupado||carregando||!novaDescricao.trim()} onClick={criarOuEditar}>Salvar descrição</button><button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button></div></div>}
+          {modo==="vincular"&&<div style={{...painel,marginBottom:12}}>
+            <h4 style={{margin:"0 0 8px"}}>Selecionar matérias-primas do cadastro</h4>
+            <input style={fieldStyle} aria-label="Pesquisar matérias-primas" value={consulta} onChange={e=>setConsulta(e.target.value)} placeholder="Ex.: cabedal, código, cor ou família"/>
+            <div style={{fontSize:13,color:"#b0c7ce",margin:"8px 0"}}>{candidatos.length} encontrados · {marcados.length} selecionados</div>
+            <div style={{maxHeight:280,overflowY:"auto",display:"grid",gap:5}}>
+              {candidatos.slice(0,limite).map(m=>{const id=String(m.id),v=links.find(l=>l.codigo_material===m.codigo),ja=v?.situacao==="confirmado";return <label key={id} style={{display:"flex",gap:9,alignItems:"flex-start",padding:7,borderBottom:"1px solid #30434d",fontSize:13}}>
+                <input type="checkbox" checked={ja||marcados.includes(id)} disabled={ja||ocupado} onChange={ev=>setMarcados(old=>ev.target.checked?[...new Set([...old,id])]:old.filter(x=>x!==id))}/>
+                <span><strong>{m.codigo} — {nomeCompletoMaterial(m)}</strong><small style={{display:"block",color:"#a9c1ca"}}>Estoque total: {quantidadeComUnidade(saldoGeral(id),id,m)}{ja?" · Já vinculado":""}</small></span>
+              </label>})}
+            </div>
+            {candidatos.length>limite&&<button type="button" style={btn} onClick={()=>setLimite(n=>n+50)}>Mostrar mais materiais</button>}
+            <div style={{display:"flex",gap:8,marginTop:9,flexWrap:"wrap"}}><button type="button" style={principal} disabled={!marcados.length||ocupado||carregando} onClick={vincular}>Vincular {marcados.length} selecionado(s)</button><button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button></div>
+            <small style={{color:"#a6bec6"}}>A vinculação não altera o estoque.</small>
+          </div>}
+          {modo==="transferir"&&transferencia&&<div style={{...painel,marginBottom:12}}>
+            <h4 style={{marginTop:0}}>Transferir {nomeCompletoMaterial(transferencia)}</h4>
+            <small>Origem: {atual.codigo} · {quantidadeComUnidade(saldo(transferencia.id,atual.id),transferencia.id,transferencia)}</small>
+            <label style={{display:"block",marginTop:10}}>Destino vinculado<select style={fieldStyle} value={destino} onChange={e=>{setDestino(e.target.value);pendente.current=null;}}><option value="">Selecione o destino</option>{destinosTransferencia.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}</select></label>
+            {!destinosTransferencia.length&&<small style={{color:"#f4c788"}}>Vincule primeiro a matéria-prima à nova posição.</small>}
+            <label style={{display:"block",marginTop:8}}>Quantidade<input style={fieldStyle} inputMode="decimal" value={q} onChange={e=>{setQ(e.target.value);pendente.current=null;}} placeholder="Quantidade a transferir"/></label>
+            <div style={{display:"flex",gap:8,marginTop:10}}><button type="button" style={principal} disabled={ocupado||carregando||!destino||!q} onClick={transferir}>Confirmar transferência</button><button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button></div>
+          </div>}
+          {mostrarHistorico&&<div style={{...painel,marginBottom:12,maxHeight:260,overflowY:"auto"}}>
+            <h4 style={{marginTop:0}}>Histórico administrativo</h4>
+            {erroHistorico&&<p role="alert" style={{color:"#ffabab"}}>{erroHistorico}</p>}
+            {!erroHistorico&&!historico.length&&<small style={{color:"#a8c0c9"}}>Nenhuma alteração registrada nesta central.</small>}
+            {historico.map(h=><div key={h.id} style={{padding:"7px 0",borderTop:"1px solid #344954",fontSize:13}}>
+              <strong>{({CRIAR:"Endereço criado",EDITAR:"Descrição editada",VINCULAR:"Materiais vinculados",PREFERENCIAL:"Preferencial definido",REMOVER:"Vínculo removido",DESATIVAR:"Endereço desativado",REATIVAR:"Endereço reativado",TRANSFERIR:"Transferência de saldo"})[h.acao]||h.acao}</strong>
+              <small style={{display:"block",color:"#aac1ca"}}>{new Date(h.criado_em).toLocaleString("pt-BR")}{h.material_id&&byId.get(h.material_id)?" · "+byId.get(h.material_id).codigo:""}{Array.isArray(h.material_ids)?" · "+h.material_ids.length+" material(is)":""}{h.quantidade&&h.material_id?" · "+quantidadeComUnidade(Number(h.quantidade),h.material_id,byId.get(h.material_id)):""}</small>
+            </div>)}
+          </div>}
+          <h4>Materiais nesta posição</h4>
+          {!itens.length&&<p style={{color:"#b0c6ce"}}>Sem saldo ou materiais vinculados.</p>}
+          {itens.map(i=><div key={i.id} style={{borderTop:"1px solid #344954",padding:"11px 0"}}>
+            <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><strong style={{fontSize:14}}>{i.m.codigo} — {nomeCompletoMaterial(i.m)}</strong><strong style={{fontSize:14}}>{quantidadeComUnidade(i.q,i.id,i.m)}</strong></div>
+            <small style={{color:pref.get(i.id)===String(atual.id)?"#8fe5bc":"#a8c0c9"}}>{pref.get(i.id)===String(atual.id)?"Endereço preferencial":i.l?.situacao==="confirmado"?"Vínculo confirmado":i.l?"Vínculo a conferir":"Saldo registrado sem vínculo confirmado"}</small>
+            {atual.ativo!==false&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
+              {i.l?.situacao==="confirmado"&&pref.get(i.id)!==String(atual.id)&&<button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>operar("PREFERENCIAL",{endereco_id:atual.id,material_id:i.id})}>Definir preferencial</button>}
+              {i.q>0&&<button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>iniciarTransferencia(i.m)}>Transferir saldo</button>}
+              {i.l&&<button type="button" style={perigo} disabled={ocupado||carregando||i.q!==0} title={i.q!==0?"Transfira o saldo antes de remover":""} onClick={()=>{if(window.confirm("Remover vínculo de "+i.m.codigo+" com "+atual.codigo+"? O endereço e o histórico serão mantidos."))operar("REMOVER",{endereco_id:atual.id,material_id:i.id});}}>Remover vínculo</button>}
+            </div>}
+          </div>)}
+        </>}
+      </div>
+    </div>
+  </section>;
+}
+
 export default function Home() {
   const [sessao, setSessao] = useState(null);
+  const [masterEnderecos,setMasterEnderecos]=useState(false);
+  const [preferenciasEndereco,setPreferenciasEndereco]=useState([]);
+  const [modoEndereco,setModoEndereco]=useState("consulta");
+  const [materialCentral,setMaterialCentral]=useState("");
+  useEffect(()=>{
+    setMasterEnderecos(false);setPreferenciasEndereco([]);
+    if(!sessao?.user?.id||!supabase)return;let alive=true;
+    supabase.rpc("roma13_pode_gerenciar_enderecos").then(({data,error})=>{if(alive)setMasterEnderecos(!error&&data===true)});
+    return()=>{alive=false};
+  },[sessao?.user?.id]);
   const [authReady, setAuthReady] = useState(false);
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -3089,7 +3292,7 @@ export default function Home() {
     async function load() {
       setCarregando(true); setErro(""); setAvisos([]);
       const results = await Promise.allSettled([
-        fetchAll("materiais", "id,codigo,familia,descricao,variante", "codigo"),
+        fetchAll("materiais", "id,codigo,familia,descricao,variante,ativo", "codigo"),
         fetchAll("enderecos", "id,codigo,area,descricao,confirmado,ativo", "codigo"),
         fetchAll("vinculos_propostos", "codigo_material,codigo_endereco,situacao,criterio", "codigo_endereco"),
         fetchAll("saldos", "material_id,endereco_id,quantidade", "endereco_id"),
@@ -3113,6 +3316,14 @@ export default function Home() {
     return () => { mounted = false; };
   }, [sessao?.user?.id, recarregar]);
 
+  useEffect(()=>{
+    if(!sessao?.user?.id||!supabase)return;let alive=true;
+    fetchAll("roma13_preferencias_endereco","material_id,endereco_id","material_id")
+      .then(data=>{if(alive)setPreferenciasEndereco(data)})
+      .catch(()=>{if(alive)setPreferenciasEndereco([])});
+    return()=>{alive=false};
+  },[sessao?.user?.id,recarregar]);
+
   // Atualiza as telas quando o banco publicar alterações. Se o Realtime não
   // estiver habilitado nas tabelas, o botão Atualizar continua disponível.
   useEffect(() => {
@@ -3120,6 +3331,7 @@ export default function Home() {
     const canal = supabase.channel("roma-wms-saldos-enderecos")
       .on("postgres_changes", { event: "*", schema: "public", table: "saldos" }, () => setRecarregar(n => n + 1))
       .on("postgres_changes", { event: "*", schema: "public", table: "enderecos" }, () => setRecarregar(n => n + 1))
+      .on("postgres_changes", { event:"*", schema:"public",table:"roma13_preferencias_endereco" },()=>setRecarregar(n=>n+1))
       .on("postgres_changes", { event: "*", schema: "public", table: "vinculos_propostos" }, () => setRecarregar(n => n + 1))
       .on("postgres_changes", { event: "*", schema: "public", table: "materiais" }, () => setRecarregar(n => n + 1))
       .on("postgres_changes", { event: "*", schema: "public", table: "roma_classificacao_materiais" }, () => setRecarregar(n => n + 1))
@@ -3209,8 +3421,8 @@ export default function Home() {
   // Endereçamento existente: combina vínculos cadastrados e posições com saldo.
   const {candidatos:candidatosDestinoMov,automatico:destinoAutomaticoMov}=useMemo(()=>{
     const mat=materiais.find(m=>String(m.id)===String(materialMov));
-    return romaSugestoesDestino(mat,enderecos,vinculos,saldos,referenciasSemGaiola);
-  },[materiais,materialMov,vinculos,saldos,enderecos,referenciasSemGaiola]);
+    return romaSugestoesDestino(mat,enderecos,vinculos,saldos,referenciasSemGaiola,preferenciasEndereco);
+  },[materiais,materialMov,vinculos,saldos,enderecos,referenciasSemGaiola,preferenciasEndereco]);
   useEffect(()=>{
     if(tipoMov==="SAIDA"||!materialMov||alterarDestinoManual)return;
     // Só selecionar automaticamente um destino inequívoco.
@@ -3857,6 +4069,7 @@ export default function Home() {
                       {sugestoesMov.map((o,i)=><option key={o.endereco_id} value={o.endereco_id}>{i===0 ? "★ Sugestão: " : ""}{o.codigo} — {quantidadeComUnidade(o.saldo,materialMov,materialById.get(materialMov))}{o.atende_sozinha ? " (atende)" : ""}</option>)}
                     </select>
                   </label>}
+                  {tipoMov==="ENTRADA"&&materialMov&&masterEnderecos&&<button type="button" style={{padding:"10px 14px",borderRadius:8,border:"1px solid #55b1b7",background:"#20343d",color:"#c0eeeb"}} onClick={()=>{setMaterialCentral(materialById.get(materialMov)?.codigo||"");setModoEndereco("central");setAba("enderecos");}}>Gerenciar endereços do material</button>}
                   {tipoMov !== "SAIDA" && materialMov && <div style={{display:"grid",gap:8}}>
                     <button type="button" onClick={()=>{setAlterarDestinoManual(true);setDestinoMov("");alterarMovimentacao();}}
                       style={{padding:"11px 14px",background:"#203c45",color:"#bff5ea",border:"1px solid #5abeb3",borderRadius:8,textAlign:"left",fontWeight:650}}>
@@ -3890,7 +4103,7 @@ export default function Home() {
                   {tipoMov !== "SAIDA" && <label>Gaiola / endereço de destino
                     <select style={fieldStyle} value={destinoMov} onChange={e=>{setDestinoMov(e.target.value);setAlterarDestinoManual(true);alterarMovimentacao();}} required>
                       <option value="">Selecione o destino</option>
-                      {candidatosDestinoMov.length > 0 && <optgroup label="Endereços vinculados ou com saldo registrado">{candidatosDestinoMov.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao} · saldo {quantidadeComUnidade(saldos.filter(s=>String(s.material_id)===String(materialMov)&&String(s.endereco_id)===String(e.id)).reduce((a,s)=>a+Number(s.quantidade||0),0),materialMov,materialById.get(materialMov))}</option>)}</optgroup>}
+                      {candidatosDestinoMov.length > 0 && <optgroup label="Endereços vinculados ou com saldo registrado">{candidatosDestinoMov.map(e=><option key={e.id} value={e.id}>{preferenciasEndereco.some(p=>String(p.material_id)===String(materialMov)&&String(p.endereco_id)===String(e.id))?"Preferencial: ":""}{e.codigo} — {e.descricao} · saldo {quantidadeComUnidade(saldos.filter(s=>String(s.material_id)===String(materialMov)&&String(s.endereco_id)===String(e.id)).reduce((a,s)=>a+Number(s.quantidade||0),0),materialMov,materialById.get(materialMov))}</option>)}</optgroup>}
                       <optgroup label="Outros endereços (alteração manual)">{enderecos.filter(e=>e.ativo !== false && !String(e.codigo).startsWith("VIRTUAL-") && !candidatosDestinoMov.some(c=>String(c.id)===String(e.id))).map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}</optgroup>
                     </select>
                   </label>}
@@ -3960,7 +4173,12 @@ export default function Home() {
             ) : aba === "enderecos" ? (
               <section>
                 <div className="roma-kicker">Módulo 02 / localização</div><h2>Mapa de endereçamento</h2>
-                <p>Endereços físicos ativos: <strong>{enderecos.filter(e=>e.ativo!==false&&!romaMapaVirtual(e)).length}</strong> · Confirmados: <strong>{enderecos.filter(e => e.confirmado === true).length}</strong> · Vínculos confirmados: <strong>{vinculos.filter(v => v.situacao === "confirmado").length}</strong></p>
+                {masterEnderecos&&<div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}}>
+                  <button type="button" style={{padding:"10px 14px",borderRadius:8,border:"1px solid #4d747e",background:modoEndereco==="consulta"?"#28545b":"#192b35",color:"#d8efef"}} onClick={()=>setModoEndereco("consulta")}>Consultar por matéria-prima</button>
+                  <button type="button" style={{padding:"10px 14px",borderRadius:8,border:"1px solid #4d747e",background:modoEndereco==="central"?"#28545b":"#192b35",color:"#d8efef"}} onClick={()=>{setMaterialCentral("");setModoEndereco("central");}}>Central de Endereços</button>
+                </div>}
+                {masterEnderecos&&modoEndereco==="central"?<CentralEnderecos13 materiais={materiais} enderecos={enderecos} vinculos={vinculos} saldos={saldos} preferencias={preferenciasEndereco} correspondeMaterial={correspondeMaterial} nomeCompletoMaterial={nomeCompletoMaterial} quantidadeComUnidade={quantidadeComUnidade} onAtualizar={()=>setRecarregar(n=>n+1)} carregando={carregando} materialInicial={materialCentral}/>:<>
+                <p>Endereços físicos ativos: <strong>{enderecos.filter(e=>e.ativo!==false&&!romaMapaVirtual(e)).length}</strong> · Confirmados: <strong>{enderecos.filter(e => e.confirmado === true && e.ativo!==false && !romaMapaVirtual(e)).length}</strong> · Vínculos confirmados: <strong>{vinculos.filter(v => v.situacao === "confirmado").length}</strong></p>
                 <p style={{ color: "#cbd5e1", lineHeight: 1.5 }}>Os saldos registrados e as referências de armazenamento são exibidos separadamente. Uma referência não altera o saldo oficial.</p>
                 <button type="button" onClick={() => setRecarregar(n => n + 1)} disabled={carregando} style={{ padding: "10px 16px", marginBottom: 14, background: "#0868a8", border: "1px solid #3ce9ff", color: "white", cursor: "pointer" }}>Atualizar estoque</button>
                 <input style={fieldStyle} aria-label="Pesquisar endereços" placeholder="Pesquisar endereço, código, cor, família ou material" value={buscaEndereco} onChange={e => setBuscaEndereco(e.target.value)} />
@@ -4032,6 +4250,7 @@ export default function Home() {
                     </div>
                   </article>;
                 })}
+                </>}
               </section>
             ) : null}
             </div>
