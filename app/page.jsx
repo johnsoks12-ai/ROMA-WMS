@@ -3039,7 +3039,7 @@ function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],mater
     let vivo=true;
     if(carregando)return;
     setConsultando(true);setErro("");
-    supabase.rpc("roma13c_historico",{p_endereco_id:enderecoId,p_codigo_material:codigoMaterial}).then(({data,error})=>{
+    supabase.rpc("roma13d_historico",{p_endereco_id:enderecoId,p_codigo_material:codigoMaterial}).then(({data,error})=>{
       if(!vivo)return;
       if(error){setErro(error.message);setRegistros([]);}
       else setRegistros(Array.isArray(data)?data:[]);
@@ -3087,7 +3087,7 @@ function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],mater
     {!consultando&&!carregando&&!erro&&!registros.length&&<p style={{color:"#b4cbd0",fontSize:13}}>Ainda não há versões registradas.</p>}
     <div style={{maxHeight:440,overflowY:"auto"}}>
       {!consultando&&!carregando&&registros.map(r=><div key={r.grupo} style={{borderTop:"1px solid #344954",padding:"10px 0",fontSize:13}}>
-        <div style={{display:"flex",gap:8,justifyContent:"space-between",flexWrap:"wrap"}}><strong>{new Date(r.criado_em).toLocaleString("pt-BR")}</strong><span style={{color:"#aad5ca"}}>{({disponivel:"Edição registrada",desfeito:"Desfeito",restauracao:"Restauração",administrativo:"Registro administrativo"})[r.situacao]||r.situacao}</span></div>
+        <div style={{display:"flex",gap:8,justifyContent:"space-between",flexWrap:"wrap"}}><strong>{new Date(r.criado_em).toLocaleString("pt-BR")}</strong><span style={{color:"#aad5ca"}}>{({disponivel:"Edição registrada",desfeito:"Desfeito",restauracao:"Restauração",administrativo:"Registro administrativo",movimentacao:"Transferência física — retorno por nova transferência"})[r.situacao]||r.situacao}</span></div>
         {(r.mudancas||[]).map((m,i)=><div key={i} style={{margin:"8px 0",overflowWrap:"anywhere"}}><strong>{titulo(m)}</strong><div style={{color:"#b0c7ce"}}>Antes: {valor(m,m.antes)}</div><div style={{color:"#8fe5bc"}}>Depois: {valor(m,m.depois)}</div></div>)}
         {r.situacao==="disponivel"&&<button type="button" style={botao} disabled={ocupado||carregando||consultando} onClick={()=>desfazer(r.grupo)}>{ocupado?"Aguarde...":"Desfazer edição"}</button>}
       </div>)}
@@ -3112,6 +3112,10 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
   const [valorMinimo,setValorMinimo]=useState("");
   const [destino,setDestino]=useState("");
   const [q,setQ]=useState("");
+  const [areaDestino,setAreaDestino]=useState("todas");
+  const [buscaDestino,setBuscaDestino]=useState("");
+  const [removerOrigem,setRemoverOrigem]=useState(false);
+  const [somenteLocalizacao,setSomenteLocalizacao]=useState(false);
   const [ocupado,setOcupado]=useState(false);
   const [mensagem,setMensagem]=useState("");
   const [falha,setFalha]=useState("");
@@ -3152,7 +3156,14 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
   const itens=[...ids].map(id=>{const m=byId.get(id);return {m,id,l:links.find(v=>v.codigo_material===m?.codigo),q:saldo(id,atual?.id)};})
     .filter(i=>i.m).sort((a,b)=>nomeCompletoMaterial(a.m).localeCompare(nomeCompletoMaterial(b.m),"pt-BR"));
   const candidatos=ativos.filter(m=>!consulta.trim()||correspondeMaterial(m,consulta));
-  const destinosTransferencia=transferencia?todos.filter(e=>e.ativo!==false&&String(e.id)!==String(atual?.id)&&vinculos.some(v=>v.codigo_material===transferencia.codigo&&v.codigo_endereco===e.codigo&&v.situacao==="confirmado")):[];
+  const destinosElegiveis=transferencia?todos.filter(e=>e.ativo!==false&&String(e.id)!==String(atual?.id)):[];
+  const areasDestino=[...new Set(destinosElegiveis.map(e=>e.area))].sort();
+  const destinosTransferencia=destinosElegiveis.filter(e=>(areaDestino==="todas"||e.area===areaDestino)&&(!buscaDestino.trim()||romaMapaCorresponde(e.codigo+" "+e.area+" "+e.descricao,buscaDestino))).sort((a,b)=>a.codigo.localeCompare(b.codigo,"pt-BR",{numeric:true}));
+  const destinoSelecionado=destinosElegiveis.find(e=>String(e.id)===String(destino));
+  const jaVinculado=destinoSelecionado&&transferencia&&vinculos.some(v=>v.codigo_material===transferencia.codigo&&v.codigo_endereco===destinoSelecionado.codigo&&v.situacao==="confirmado");
+  const saldoTransferencia=transferencia&&atual?saldo(transferencia.id,atual.id):0;
+  const quantidadeTransferencia=somenteLocalizacao?0:Number(q.trim().replace(",","."));
+  const quantidadeValida=somenteLocalizacao?saldoTransferencia===0:q.trim()!==""&&Number.isFinite(quantidadeTransferencia)&&quantidadeTransferencia>0&&quantidadeTransferencia<=saldoTransferencia&&(!removerOrigem||quantidadeTransferencia===saldoTransferencia);
   useEffect(()=>{if(materialInicial){setBusca(materialInicial);setConsulta(materialInicial);}},[materialInicial]);
   useEffect(()=>{setLimite(50)},[consulta]);
   useEffect(()=>{
@@ -3167,10 +3178,12 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
   async function operar(acao,dados){
     if(trava.current)return null;trava.current=true;setOcupado(true);limpar();
     try{
-      const {data,error}=await supabase.rpc("roma13_endereco_operar",{p_acao:acao,p_dados:dados});
+      const {data,error}=acao==="REMANEJAR"
+        ?await supabase.rpc("roma13d_transferir",dados)
+        :await supabase.rpc("roma13_endereco_operar",{p_acao:acao,p_dados:dados});
       if(error)throw new Error(error.message);
       if(!data||!["ok","ja_registrada"].includes(data.status))throw new Error("Resultado nao confirmado.");
-      setMensagem("Alteração registrada com sucesso.");onAtualizar();return data;
+      setMensagem(acao==="REMANEJAR"?(data.tipo==="LOCALIZACAO"?"Localização movida. O saldo oficial não mudou.":"Transferência registrada. O saldo total foi preservado."):"Alteração registrada com sucesso.");onAtualizar();return data;
     }catch(e){setFalha(e.message||"Não foi possível confirmar. Atualize antes de repetir.");return null;}
     finally{setOcupado(false);trava.current=false;}
   }
@@ -3184,23 +3197,40 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
     const r=await operar("VINCULAR",{endereco_id:atual.id,material_ids:marcados});
     if(r){setMarcados([]);setConsulta("");setModo("");}
   }
-  function iniciarTransferencia(m){
-    limpar();setTransferencia(m);setQ("");setDestino("");pendente.current=null;setModo("transferir");
+  function iniciarTransferencia(i,retirar=false){
+    limpar();setMostrarHistorico(false);setTransferencia(i.m);
+    setSomenteLocalizacao(i.q===0);setRemoverOrigem(retirar||i.q===0);
+    setQ(retirar&&i.q>0?String(i.q).replace(".",","):"");
+    setDestino("");setAreaDestino("todas");setBuscaDestino("");
+    pendente.current=null;setModo("transferir");
+  }
+  function retirarMaterial(i){
+    if(i.q>0){iniciarTransferencia(i,true);return;}
+    if(i.q!==0||!i.l)return setFalha("Confira o saldo local antes de retirar.");
+    if(window.confirm("Retirar "+i.m.codigo+" desta gaiola? O cadastro, o saldo total e o histórico do material serão preservados. Esta ação remove apenas a localização indicada.")){
+      setModo("");setMostrarHistorico(false);
+      operar("REMOVER",{endereco_id:atual.id,material_id:i.id});
+    }
   }
   async function transferir(){
-    if(!atual||!transferencia||!destino)return setFalha("Selecione o destino.");
-    const quantidade=Number(q.trim().replace(",","."));
-    if(!Number.isFinite(quantidade)||quantidade<=0||quantidade>saldo(transferencia.id,atual.id))
-      return setFalha("Informe quantidade positiva disponível na origem.");
-    const e=todos.find(e=>String(e.id)===String(destino));
-    if(!window.confirm("Confirmar transferência de "+quantidadeComUnidade(quantidade,transferencia.id,transferencia)+" de "+atual.codigo+" para "+e?.codigo+"?"))return;
-    const chave=[atual.id,transferencia.id,destino,quantidade].join("|");
+    if(!atual||!transferencia||!destinoSelecionado)return setFalha("Selecione o destino.");
+    if(!quantidadeValida)return setFalha("Confira a quantidade disponível. Para retirar da origem, transfira todo o saldo local.");
+    const quantidade=quantidadeTransferencia;
+    const retirar=removerOrigem||somenteLocalizacao;
+    const acao=somenteLocalizacao?"Mover somente a localização de "+transferencia.codigo:
+      "Transferir "+quantidadeComUnidade(quantidade,transferencia.id,transferencia);
+    if(!window.confirm(acao+" de "+atual.codigo+" para "+destinoSelecionado.codigo+"?"+(retirar?" O vínculo da origem será retirado; se era preferencial, o destino assumirá a preferência.":" O vínculo da origem será mantido.")+(somenteLocalizacao?" Nenhum saldo será movimentado.":" O saldo total do material não será alterado.")))return;
+    const chave=[atual.id,transferencia.id,destino,quantidade,retirar].join("|");
     if(pendente.current?.chave!==chave)pendente.current={chave,id:crypto.randomUUID()};
-    const r=await operar("TRANSFERIR",{endereco_id:atual.id,material_id:transferencia.id,destino_id:destino,quantidade,operacao_id:pendente.current.id});
+    const r=await operar("REMANEJAR",{
+      p_origem_id:atual.id,p_material_id:transferencia.id,
+      p_destino_id:destino,p_quantidade:quantidade,p_remover_origem:retirar,
+      p_operacao_id:pendente.current.id
+    });
     if(r){pendente.current=null;setModo("");setTransferencia(null);setQ("");setDestino("");}
   }
   function abrirMinimo(i){
-    limpar();setMaterialMinimo(i.id);
+    limpar();setMostrarHistorico(false);setMaterialMinimo(i.id);
     const atualMinimo=minimoPorCodigo.get(i.m.codigo);
     setValorMinimo(atualMinimo===null||atualMinimo===undefined?"":String(atualMinimo).replace(".",","));
     setModo("minimo");
@@ -3255,9 +3285,9 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
         {!atual?<p style={{color:"#a6bec6"}}>Selecione um endereço para gerenciar seus materiais.</p>:<>
           <h3 style={{margin:"0 0 5px"}}>{atual.codigo}</h3><p style={{color:"#b9cdd3",margin:"0 0 12px"}}>{atual.descricao}</p>
           <div style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:14}}>
-            <button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>{limpar();setNovaDescricao(atual.descricao||"");setModo("editar");}}>Editar descrição</button>
-            <button type="button" style={btn} onClick={()=>setMostrarHistorico(v=>!v)}>{mostrarHistorico?"Fechar histórico":"Histórico / desfazer"}</button>
-            {atual.ativo!==false?<><button type="button" style={principal} disabled={ocupado||carregando} onClick={()=>{limpar();setMarcados([]);setModo("vincular");}}>+ Adicionar materiais</button><button type="button" style={perigo} disabled={ocupado||carregando||ocupada(atual)} title={ocupada(atual)?"Transfira os saldos antes de desativar":""} onClick={()=>{if(window.confirm("Desativar "+atual.codigo+"? O histórico será mantido."))operar("DESATIVAR",{endereco_id:atual.id});}}>Desativar endereço</button></>:<button type="button" style={principal} disabled={ocupado||carregando} onClick={()=>operar("REATIVAR",{endereco_id:atual.id})}>Reativar endereço</button>}
+            <button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>{limpar();setMostrarHistorico(false);setNovaDescricao(atual.descricao||"");setModo("editar");}}>Editar descrição</button>
+            <button type="button" style={btn} onClick={()=>{if(!mostrarHistorico)cancelar();setMostrarHistorico(v=>!v);}}>{mostrarHistorico?"Fechar histórico":"Histórico / desfazer"}</button>
+            {atual.ativo!==false?<><button type="button" style={principal} disabled={ocupado||carregando} onClick={()=>{limpar();setMostrarHistorico(false);setMarcados([]);setModo("vincular");}}>+ Adicionar materiais</button><button type="button" style={perigo} disabled={ocupado||carregando||ocupada(atual)} title={ocupada(atual)?"Transfira os saldos antes de desativar":""} onClick={()=>{if(window.confirm("Desativar "+atual.codigo+"? O histórico será mantido."))operar("DESATIVAR",{endereco_id:atual.id});}}>Desativar endereço</button></>:<button type="button" style={principal} disabled={ocupado||carregando} onClick={()=>operar("REATIVAR",{endereco_id:atual.id})}>Reativar endereço</button>}
           </div>
           {modo==="editar"&&<div style={{...painel,marginBottom:12}}><label>Descrição<input style={fieldStyle} value={novaDescricao} onChange={e=>setNovaDescricao(e.target.value)} maxLength={500}/></label><div style={{display:"flex",gap:8,marginTop:8}}><button type="button" style={principal} disabled={ocupado||carregando||!novaDescricao.trim()} onClick={criarOuEditar}>Salvar descrição</button><button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button></div></div>}
           {modo==="vincular"&&<div style={{...painel,marginBottom:12}}>
@@ -3273,14 +3303,6 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
             {candidatos.length>limite&&<button type="button" style={btn} onClick={()=>setLimite(n=>n+50)}>Mostrar mais materiais</button>}
             <div style={{display:"flex",gap:8,marginTop:9,flexWrap:"wrap"}}><button type="button" style={principal} disabled={!marcados.length||ocupado||carregando} onClick={vincular}>Vincular {marcados.length} selecionado(s)</button><button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button></div>
             <small style={{color:"#a6bec6"}}>A vinculação não altera o estoque.</small>
-          </div>}
-          {modo==="transferir"&&transferencia&&<div style={{...painel,marginBottom:12}}>
-            <h4 style={{marginTop:0}}>Transferir {nomeCompletoMaterial(transferencia)}</h4>
-            <small>Origem: {atual.codigo} · {quantidadeComUnidade(saldo(transferencia.id,atual.id),transferencia.id,transferencia)}</small>
-            <label style={{display:"block",marginTop:10}}>Destino vinculado<select style={fieldStyle} value={destino} onChange={e=>{setDestino(e.target.value);pendente.current=null;}}><option value="">Selecione o destino</option>{destinosTransferencia.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}</select></label>
-            {!destinosTransferencia.length&&<small style={{color:"#f4c788"}}>Vincule primeiro a matéria-prima à nova posição.</small>}
-            <label style={{display:"block",marginTop:8}}>Quantidade<input style={fieldStyle} inputMode="decimal" value={q} onChange={e=>{setQ(e.target.value);pendente.current=null;}} placeholder="Quantidade a transferir"/></label>
-            <div style={{display:"flex",gap:8,marginTop:10}}><button type="button" style={principal} disabled={ocupado||carregando||!destino||!q} onClick={transferir}>Confirmar transferência</button><button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button></div>
           </div>}
           {mostrarHistorico&&<Roma13CRevisoes key={atual.id} enderecoId={atual.id} enderecos={enderecos} materiais={materiais} onAtualizar={onAtualizar} carregando={carregando}/>}
           {mostrarHistorico&&<div style={{...painel,marginBottom:12,maxHeight:260,overflowY:"auto"}}>
@@ -3305,7 +3327,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
             </div>
             {i.m.ativo!==false&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
               <button type="button" style={btn} disabled={ocupado||carregando||!minimosDisponiveis} onClick={()=>abrirMinimo(i)}>Editar estoque mínimo</button>
-              <button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>{limpar();setMaterialMinimo(i.id);setModo("historicoMinimo");}}>Histórico / desfazer mínimo</button>
+              <button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>{limpar();setMostrarHistorico(false);setMaterialMinimo(i.id);setModo("historicoMinimo");}}>Histórico / desfazer mínimo</button>
             </div>}
             {modo==="historicoMinimo"&&materialMinimo===i.id&&<Roma13CRevisoes key={i.m.codigo} codigoMaterial={i.m.codigo} enderecos={enderecos} materiais={materiais} formatarMinimo={n=>quantidadeComUnidade(n,i.id,i.m)} onAtualizar={onAtualizar} carregando={carregando} onFechar={cancelar}/>}
             {modo==="minimo"&&materialMinimo===i.id&&<div style={{...painel,marginTop:10}}>
@@ -3320,8 +3342,40 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
             </div>}
             {atual.ativo!==false&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
               {i.l?.situacao==="confirmado"&&pref.get(i.id)!==String(atual.id)&&<button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>operar("PREFERENCIAL",{endereco_id:atual.id,material_id:i.id})}>Definir preferencial</button>}
-              {i.q>0&&<button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>iniciarTransferencia(i.m)}>Transferir saldo</button>}
-              {i.l&&<button type="button" style={perigo} disabled={ocupado||carregando||i.q!==0} title={i.q!==0?"Transfira o saldo antes de remover":""} onClick={()=>{if(window.confirm("Remover vínculo de "+i.m.codigo+" com "+atual.codigo+"? O endereço e o histórico serão mantidos."))operar("REMOVER",{endereco_id:atual.id,material_id:i.id});}}>Remover vínculo</button>}
+              {i.m.ativo!==false&&(i.q>0||(i.q===0&&i.l))&&<button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>iniciarTransferencia(i)}>{i.q>0?"Transferir saldo":"Mover localização"}</button>}
+              {(i.l||i.q>0)&&<button type="button" style={perigo} disabled={ocupado||carregando||i.q<0||(i.q>0&&i.m.ativo===false)} title={i.q>0?"Transfira todo o saldo local para retirar desta gaiola":"Retira somente a localização deste material"} onClick={()=>retirarMaterial(i)}>Remover vínculo</button>}
+            </div>}
+            {modo==="transferir"&&transferencia&&String(transferencia.id)===i.id&&<div style={{...painel,marginTop:10}}>
+              <h4 style={{margin:"0 0 8px"}}>{somenteLocalizacao?"Mover localização":removerOrigem?"Retirar da gaiola por transferência":"Transferir material"}</h4>
+              <small>Origem: {atual.codigo} · {quantidadeComUnidade(saldoTransferencia,i.id,i.m)}</small>
+              <label style={{display:"block",marginTop:10}}>Setor de destino
+                <select style={fieldStyle} value={areaDestino} disabled={ocupado} onChange={e=>{setAreaDestino(e.target.value);setDestino("");pendente.current=null;}}>
+                  <option value="todas">Todos os setores</option>{areasDestino.map(a=><option key={a} value={a}>{a}</option>)}
+                </select>
+              </label>
+              <label style={{display:"block",marginTop:8}}>Pesquisar destino
+                <input style={fieldStyle} value={buscaDestino} disabled={ocupado} onChange={e=>{setBuscaDestino(e.target.value);setDestino("");pendente.current=null;}} placeholder="Código ou descrição da gaiola"/>
+              </label>
+              <label style={{display:"block",marginTop:8}}>Endereço de destino
+                <select style={fieldStyle} value={destino} disabled={ocupado} onChange={e=>{setDestino(e.target.value);pendente.current=null;}}>
+                  <option value="">Selecione uma posição ({destinosTransferencia.length})</option>{destinosTransferencia.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}
+                </select>
+              </label>
+              {destinoSelecionado&&<small style={{display:"block",marginTop:5,color:"#8fe5bc"}}>{jaVinculado?"Material já vinculado ao destino.":"O material será vinculado ao destino automaticamente."}</small>}
+              {somenteLocalizacao?<p style={{fontSize:13,color:"#f4c788"}}>Sem saldo local registrado. Esta operação muda apenas a localização confirmada; não distribui saldo virtual nem movimenta quantidades.</p>:<>
+                <label style={{display:"block",marginTop:10}}>Quantidade<input style={fieldStyle} inputMode="decimal" value={q} disabled={ocupado} onChange={e=>{setQ(e.target.value);pendente.current=null;}} placeholder="Quantidade a transferir"/></label>
+                <button type="button" style={{...btn,marginTop:6}} disabled={ocupado||saldoTransferencia<=0} onClick={()=>{setQ(String(saldoTransferencia).replace(".",","));pendente.current=null;}}>Transferir tudo</button>
+                <label style={{display:"flex",gap:8,alignItems:"flex-start",marginTop:10,fontSize:13}}>
+                  <input type="checkbox" checked={removerOrigem} disabled={ocupado} onChange={e=>{setRemoverOrigem(e.target.checked);if(e.target.checked)setQ(String(saldoTransferencia).replace(".",","));pendente.current=null;}}/>
+                  <span>Retirar o material da gaiola de origem após transferir tudo</span>
+                </label>
+                {removerOrigem&&quantidadeTransferencia!==saldoTransferencia&&<small style={{color:"#f4c788"}}>Para retirar o material, informe o saldo local completo.</small>}
+              </>}
+              {(removerOrigem||somenteLocalizacao)&&<small style={{display:"block",color:"#a6bec6",marginTop:6}}>Se a origem era o endereço preferencial, o destino assume essa preferência.</small>}
+              <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
+                <button type="button" style={principal} disabled={ocupado||carregando||!destinoSelecionado||!quantidadeValida} onClick={transferir}>{somenteLocalizacao?"Confirmar mudança de localização":"Confirmar transferência"}</button>
+                <button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button>
+              </div>
             </div>}
           </div>)}
         </>}
