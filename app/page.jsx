@@ -17,7 +17,7 @@ const fieldStyle = {
   width: "100%", padding: 13, borderRadius: 5, border: "1px solid #3e91b6",
   fontSize: 16, boxSizing: "border-box", background: "#e5f5ff", color: "#10233e",
 };
-const cardStyle = { padding: 20, background: "linear-gradient(135deg, rgba(13,42,72,.95), rgba(3,17,35,.97))", border: "1px solid rgba(64,185,255,.36)", boxShadow: "0 8px 24px rgba(0,0,0,.2)", borderRadius: 4, marginBottom: 12 };
+const cardStyle = { padding: 20, background: "#081e32", border: "1px solid #294659", boxShadow: "none", borderRadius: 18, marginBottom: 12 };
 
 
 // 14-D: um canal privado por sessao, com invalidacao por modulo.
@@ -2212,7 +2212,7 @@ function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[]
         <div className="roma-map-bar" style={{marginTop:12}}><small style={{color:"#aec1ca"}}>{ativos.length} posições físicas ativas · {dadosOk?ativos.filter(p=>!p.positivos.length).length+" sem saldo registrado":"saldo em consulta"} · {modelo.virtuais.length} endereço(s) virtual(is) fora da planta</small><small style={{color:"#aec1ca"}}>{visiveis.length} posições exibidas</small></div>
         {legenda.length>0&&<div className="roma-map-row" style={{marginTop:10}}>{legenda.map(s=><span key={s}>{badge(s)}</span>)}</div>}
         {modo==="estoque"&&<p className="minimal-hint">Alertas usam o saldo total do material e seu mínimo, não a capacidade da gaiola. Sem saldo registrado não confirma que a posição esteja fisicamente vazia.</p>}
-        {pesquisa.ativo&&!dadosOk&&<p className="minimal-hint">A busca por endereço permanece disponível; aguarde os dados para pesquisar materiais.</p>}{pesquisa.ativo&&dadosOk&&<div style={{marginTop:10,padding:10,background:"#172a32",border:"1px solid #345561",borderRadius:7}}>
+        {pesquisa.ativo&&!dadosOk&&<p className="minimal-hint">A busca por endereço permanece disponível; aguarde os dados para pesquisar materiais.</p>}{pesquisa.ativo&&dadosOk&&<div style={{marginTop:10,padding:10,background:"#081e32",border:"1px solid #294659",borderRadius:16}}>
           <div className="roma-map-bar"><strong>{pesquisa.ids.size} material(is) encontrado(s)</strong>{botao("Limpar busca",()=>{setBusca("");setApenasBusca(false);})}</div>
           <p className="minimal-hint">{saldoBusca} endereço(s) com saldo registrado · {vinculoBusca} com vínculo sem saldo local · {pesquisa.porPosicao.size} posição(ões) destacada(s). Resultados podem estar em outros setores ou pisos.</p>
           {!!refBusca.length&&<details open><summary>{refBusca.length} material(is) com localização conhecida — saldo local a consultar</summary><div style={{display:"grid",gap:8,marginTop:8}}>{refBusca.slice(0,20).map(x=><div key={x.id} style={{fontSize:12}}>
@@ -2375,7 +2375,7 @@ function InteligenciaEstoque({ sessao, recarregar }) {
   const histMax=Math.max(1,...histGraf.map(x=>Number(x.quantidade)||0));
   const histPags=Math.max(1,Math.ceil(histJanela.length/tamanho));
   const histPg=Math.min(paginaHist,histPags-1);
-  const botao=(texto,onClick,ativo=false,disabled=false)=><button type="button" onClick={onClick} disabled={disabled} aria-pressed={ativo} style={{background:ativo?"#27575b":"#172b34",border:`1px solid ${ativo?"#69c9c5":"#34515c"}`,color:"#e1f3f2",padding:"10px 13px",borderRadius:8,cursor:disabled?"default":"pointer",opacity:disabled?.55:1,fontWeight:ativo?700:500}}>{texto}</button>;
+  const botao=(texto,onClick,ativo=false,disabled=false)=><button type="button" onClick={onClick} disabled={disabled} aria-pressed={ativo} style={{background:ativo?"#214456":"#112b3e",border:`1px solid ${ativo?"#79d9e2":"#294659"}`,color:"#e1f3f2",padding:"10px 13px",borderRadius:8,cursor:disabled?"default":"pointer",opacity:disabled?.55:1,fontWeight:ativo?700:500}}>{texto}</button>;
   const filtrosEstilo={...fieldStyle,background:"#142630",color:"#e6f0f5",border:"1px solid #34515c",fontSize:14,padding:10,borderRadius:8};
   const metric=(titulo,valor,info)=> <div key={titulo} className="minimal-card"><small>{titulo}</small><strong>{fmt(valor,0)}</strong><em>{info}</em></div>;
   const valor=(v,u)=>v==null?"—":`${fmt(v)} ${unidadeNome(u)}`;
@@ -2737,7 +2737,7 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
   const textoModal={arquivar:"O inventário sairá da lista ativa. Contagens e histórico serão preservados.",restaurar:"O inventário voltará à lista ativa com seus registros preservados.",reiniciar:"O saldo atual será usado como nova referência. Todas as contagens deste endereço voltarão a ficar pendentes; o histórico anterior será preservado.",desfazer:"A quantidade ficará pendente e será necessário contar novamente. O histórico será preservado.",restaurarItem:"O motor recuperará o estado anterior e registrará a operação.",sincronizar:`O estoque oficial será atualizado somente nos ${previa?.alvos?.length||0} endereços revisados. O banco verificará novamente a prévia e bloqueará alterações concorrentes ou duplicadas.`};
   return <section className="roma-inventory">
     {confirmacao&&<div role="presentation" style={{position:"fixed",inset:0,zIndex:9999,background:"rgba(2,9,17,.78)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
-      <div role="dialog" aria-modal="true" aria-labelledby="roma-confirmacao-titulo" style={{width:"100%",maxWidth:460,background:"#14212d",border:"1px solid #3d777b",borderRadius:16,padding:24,boxShadow:"0 22px 65px rgba(0,0,0,.55)",color:"#eaf4f6"}}>
+      <div role="dialog" aria-modal="true" aria-labelledby="roma-confirmacao-titulo" style={{width:"100%",maxWidth:460,background:"#081e32",border:"1px solid #3d777b",borderRadius:16,padding:24,boxShadow:"0 22px 65px rgba(0,0,0,.55)",color:"#eaf4f6"}}>
         <h3 id="roma-confirmacao-titulo" style={{margin:"0 0 12px",fontSize:21}}>{tituloModal[confirmacao.tipo]}</h3>
         <p style={{lineHeight:1.6}}>{textoModal[confirmacao.tipo]}</p>
         {["arquivar","reiniciar"].includes(confirmacao.tipo)&&<label>Motivo obrigatório<textarea autoFocus value={motivo} onChange={e=>setMotivo(e.target.value)} maxLength={1000} rows={3} style={{display:"block",width:"100%",boxSizing:"border-box",marginTop:8,padding:12,background:"#0c1822",color:"#f3fafb",border:"1px solid #52787c",borderRadius:8}}/></label>}
@@ -2969,9 +2969,9 @@ function DashboardCompras({usuario}) {
     if(tipo==="xlsx")romaXlsxDownload(`ROMA_WMS_Recebimentos_${data}.xlsx`,abas);
     else romaPdfPrint("ROMA WMS — Relatório Analítico de Recebimentos",`Emitido em ${new Date().toLocaleString("pt-BR")} · ${entregas.length} entregas · ${resumoFornecedores.length} fornecedores · ${linhasAnaliticas.length} linhas. PDF: use Salvar como PDF na impressão.`,abas);
   };
-  const card={border:"1px solid #355463",background:"#142a36",borderRadius:10,padding:16};
+  const card={border:"1px solid #294659",background:"#081e32",borderRadius:18,padding:16};
   const entrada={width:"100%",boxSizing:"border-box",padding:10,marginTop:5,background:"#10222c",border:"1px solid #355463",borderRadius:5,color:"#e8f6f7"};
-  const botaoModo=(valor,rotulo)=><button type="button" aria-pressed={modo===valor} onClick={()=>mudarModo(valor)} style={{padding:"11px 18px",borderRadius:7,border:modo===valor?"1px solid #55B9B0":"1px solid #355463",background:modo===valor?"#1C514F":"#10222c",color:"#EAF7F7",fontWeight:modo===valor?750:500,cursor:"pointer"}}>{rotulo}</button>;
+  const botaoModo=(valor,rotulo)=><button type="button" aria-pressed={modo===valor} onClick={()=>mudarModo(valor)} style={{padding:"11px 18px",borderRadius:7,border:modo===valor?"1px solid #55B9B0":"1px solid #355463",background:modo===valor?"#214456":"#112b3e",color:"#EAF7F7",fontWeight:modo===valor?750:500,cursor:"pointer"}}>{rotulo}</button>;
   const tabelaEstilo={width:"100%",borderCollapse:"collapse",fontSize:13};
   const th={padding:"12px 10px",textAlign:"right",color:"#A6C6CD",borderBottom:"1px solid #355463",whiteSpace:"nowrap"};
   const td={padding:"11px 10px",textAlign:"right",borderBottom:"1px solid #284652",fontVariantNumeric:"tabular-nums"};
@@ -3027,7 +3027,7 @@ function DashboardCompras({usuario}) {
     </>:<>
       <div style={{...card,marginBottom:16}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}><div><h3 style={{margin:0,fontSize:18}}>Relatório Analítico Completo</h3><p style={{fontSize:12,color:"#A5C4CA"}}>Somente recebimentos efetivos · filtros acima aplicados aos dados e às exportações.</p></div><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" onClick={()=>exportarAnalitico("pdf")} style={{padding:"10px 14px",borderRadius:7,background:"#2b4c5a",color:"#fff",border:"1px solid #4a8790",cursor:"pointer"}}>Baixar PDF / Imprimir</button><button type="button" onClick={()=>exportarAnalitico("xlsx")} style={{padding:"10px 14px",borderRadius:7,background:"#22665b",color:"#fff",border:"1px solid #5bbdb0",cursor:"pointer"}}>Baixar Excel (.xlsx)</button></div></div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,margin:"16px 0"}}>{[["Entregas recebidas",entregas.length],["Fornecedores",resumoFornecedores.length],["Linhas de materiais",linhasAnaliticas.length]].map(([rotulo,valor])=><div key={rotulo} style={{border:"1px solid #355463",borderRadius:8,padding:12}}><small style={{color:"#A5C4CA"}}>{rotulo}</small><div style={{fontSize:26,fontWeight:750}}>{valor}</div></div>)}</div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,margin:"16px 0"}}>{[["Entregas recebidas",entregas.length],["Fornecedores",resumoFornecedores.length],["Linhas de materiais",linhasAnaliticas.length]].map(([rotulo,valor])=><div key={rotulo} style={{border:"1px solid #294659",background:"#081e32",borderRadius:14,padding:12}}><small style={{color:"#A5C4CA"}}>{rotulo}</small><div style={{fontSize:26,fontWeight:750}}>{valor}</div></div>)}</div>
         <p style={{fontSize:12,color:"#A5C4CA"}}>Quantidades são somadas apenas para a mesma matéria-prima, fornecedor e unidade identificável. Quantidades de unidades diferentes não são misturadas.</p>
         <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",margin:"15px 0"}}><strong>Consultar por</strong><select style={{...entrada,width:"auto",margin:0}} value={analiseAgrupamento} onChange={e=>setAnaliseAgrupamento(e.target.value)}><option value="fornecedor">Fornecedores</option><option value="material">Matérias-primas e quantidades</option><option value="recebimento">Cada material recebido (NFs e datas)</option></select></div>
         <div style={{overflowX:"auto",maxHeight:550,overflowY:"auto"}}><table style={tabelaEstilo}><thead>{analiseAgrupamento==="fornecedor"?<tr><th style={{...th,textAlign:"left"}}>Fornecedor</th><th style={th}>Entregas recebidas</th><th style={th}>Linhas de materiais</th><th style={th}>Materiais distintos</th></tr>:analiseAgrupamento==="material"?<tr><th style={{...th,textAlign:"left"}}>Fornecedor</th><th style={{...th,textAlign:"left"}}>Matéria-prima</th><th style={th}>Unidade</th><th style={th}>Linhas</th><th style={th}>Quantidade total</th></tr>:<tr><th style={th}>Data</th><th style={{...th,textAlign:"left"}}>Fornecedor</th><th style={{...th,textAlign:"left"}}>Matéria-prima</th><th style={th}>Quantidade</th><th style={th}>NF</th><th style={th}>Previsão</th><th style={th}>Observação</th></tr>}</thead><tbody>
@@ -3051,7 +3051,7 @@ function DashboardCompras({usuario}) {
         const detalhes=lista=><div style={{marginTop:10}}>
           {Object.entries(lista.reduce((acc,e)=>{(acc[e.fornecedor]??=[]).push(e);return acc},{})).map(([fornecedor,entregasFornecedor])=><div key={fornecedor} style={{marginBottom:14}}>
             <p style={{fontWeight:700,fontSize:13,color:"#9CE0D5",margin:"8px 0"}}>{fornecedor} · {entregasFornecedor.length} entrega{entregasFornecedor.length!==1?"s":""} recebida{entregasFornecedor.length!==1?"s":""}</p>
-            {entregasFornecedor.map(ent=><div key={ent.chave} style={{marginBottom:10,border:"1px solid #34505e",borderRadius:6,padding:8}}>
+            {entregasFornecedor.map(ent=><div key={ent.chave} style={{marginBottom:10,border:"1px solid #294659",borderRadius:12,padding:10}}>
               <small style={{color:"#B8D1D5"}}>{ent.dt.toLocaleDateString("pt-BR")} · 1 entrega · {ent.materiais.length} linha{ent.materiais.length!==1?"s":""} de material</small>
               <div style={{overflowX:"auto",marginTop:7}}><table style={{...tabelaEstilo,minWidth:320}}><thead><tr><th style={{...th,textAlign:"left"}}>Matéria-prima</th><th style={th}>Quantidade</th><th style={th}>NF</th></tr></thead><tbody>
                 {ent.materiais.map((it,i)=><tr key={`${it.id||it.produto}-${i}`}><td style={{...td,textAlign:"left"}}>{it.produto||"Não informada"}</td><td style={td}>{it.quantidade||"Não informada"}</td><td style={td}>{it.nf||"—"}</td></tr>)}
@@ -3059,7 +3059,7 @@ function DashboardCompras({usuario}) {
             </div>)}
           </div>)}
         </div>;
-        return <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,290px),1fr))",gap:16}}>{secoes.map(sec=><div key={sec.nome} style={{minWidth:0}}><h4 style={{fontSize:14,margin:"0 0 12px"}}>{sec.nome==="Diário"?"Por dia":sec.nome==="Semanal"?"Por semana":"Por mês"}</h4>{sec.itens.length?sec.itens.map(([chave,lista])=>{const id=`${sec.nome}-${chave}`,aberto=!!historicoAberto[id];return <div key={id} style={{border:"1px solid #355463",borderRadius:8,padding:11,marginBottom:9,background:"#10242e"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}><div><div style={{fontSize:13,fontWeight:650}}>{sec.rotulo(chave)}</div><small style={{color:"#A5C4CA"}}>{lista.length} entrega{lista.length!==1?"s":""} recebida{lista.length!==1?"s":""}{sec.nome==="Diário"?` · ${lista.reduce((n,e)=>n+e.materiais.length,0)} linhas de materiais`:""}</small></div><button type="button" aria-expanded={aberto} onClick={()=>setHistoricoAberto(prev=>({...prev,[id]:!prev[id]}))} style={{padding:"7px 10px",borderRadius:6,border:"1px solid #4A8790",background:aberto?"#235a61":"#17343e",color:"#e8f6f7",cursor:"pointer"}}>{aberto?"Ocultar ▲":"Detalhes ▼"}</button></div>{aberto&&<div style={{marginTop:10,borderTop:"1px solid #355463",paddingTop:8}}>{sec.nome==="Diário"?detalhes(lista):<div style={{display:"grid",gap:8}}>{Object.entries(lista.reduce((acc,e)=>{const nome=e.fornecedor||"Sem fornecedor";acc[nome]=(acc[nome]||0)+1;return acc},{})).sort((a,b)=>b[1]-a[1]).map(([nome,total])=><div key={nome} style={{display:"flex",justifyContent:"space-between",gap:8,fontSize:13,borderBottom:"1px solid #284652",padding:"5px 0"}}><strong>{nome}</strong><span>{total} entrega{total!==1?"s":""} recebida{total!==1?"s":""}</span></div>)}</div>}</div>}</div>;}):<p style={{fontSize:13,color:"#9DBBC0"}}>Nenhuma entrega recebida no período.</p>}</div>)}</div>;
+        return <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,290px),1fr))",gap:16}}>{secoes.map(sec=><div key={sec.nome} style={{minWidth:0}}><h4 style={{fontSize:14,margin:"0 0 12px"}}>{sec.nome==="Diário"?"Por dia":sec.nome==="Semanal"?"Por semana":"Por mês"}</h4>{sec.itens.length?sec.itens.map(([chave,lista])=>{const id=`${sec.nome}-${chave}`,aberto=!!historicoAberto[id];return <div key={id} style={{border:"1px solid #355463",borderRadius:8,padding:11,marginBottom:9,background:"#081e32"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}><div><div style={{fontSize:13,fontWeight:650}}>{sec.rotulo(chave)}</div><small style={{color:"#A5C4CA"}}>{lista.length} entrega{lista.length!==1?"s":""} recebida{lista.length!==1?"s":""}{sec.nome==="Diário"?` · ${lista.reduce((n,e)=>n+e.materiais.length,0)} linhas de materiais`:""}</small></div><button type="button" aria-expanded={aberto} onClick={()=>setHistoricoAberto(prev=>({...prev,[id]:!prev[id]}))} style={{padding:"7px 10px",borderRadius:6,border:"1px solid #4A8790",background:aberto?"#235a61":"#17343e",color:"#e8f6f7",cursor:"pointer"}}>{aberto?"Ocultar ▲":"Detalhes ▼"}</button></div>{aberto&&<div style={{marginTop:10,borderTop:"1px solid #355463",paddingTop:8}}>{sec.nome==="Diário"?detalhes(lista):<div style={{display:"grid",gap:8}}>{Object.entries(lista.reduce((acc,e)=>{const nome=e.fornecedor||"Sem fornecedor";acc[nome]=(acc[nome]||0)+1;return acc},{})).sort((a,b)=>b[1]-a[1]).map(([nome,total])=><div key={nome} style={{display:"flex",justifyContent:"space-between",gap:8,fontSize:13,borderBottom:"1px solid #284652",padding:"5px 0"}}><strong>{nome}</strong><span>{total} entrega{total!==1?"s":""} recebida{total!==1?"s":""}</span></div>)}</div>}</div>}</div>;}):<p style={{fontSize:13,color:"#9DBBC0"}}>Nenhuma entrega recebida no período.</p>}</div>)}</div>;
       })()}
       <p style={{fontSize:11,color:"#9DBBC0",margin:"12px 0 0"}}>Semanas do mês: 1 (dias 1–7), 2 (8–14), 3 (15–21), 4 (22–28) e 5 (29–fim). Cada chegada do fornecedor conta como uma entrega, independentemente de notas fiscais, materiais ou pontualidade. Dados antigos sem identificação de entrega são agrupados por fornecedor e data.</p>
     </div>
@@ -3170,9 +3170,9 @@ function ComprasEntregas({usuario}) {
     finally{gravacaoCompras.current=false;setOcupado(false)}
   }
   const input={width:"100%",minWidth:100,padding:"9px 8px",border:"1px solid #355463",borderRadius:4,background:"#142a36",color:"#e8f6f7",fontSize:13,boxSizing:"border-box"};
-  const cell={padding:5,border:"1px solid #34505e",verticalAlign:"middle"};
-  const th={...cell,background:"#1d3843",color:"#c4e6e5",fontSize:12,position:"sticky",top:0,zIndex:1};
-  const btn={background:"#164b4a",border:"1px solid #4eaa9e",borderRadius:5,color:"#d8fff4",padding:"9px 12px",cursor:"pointer"};
+  const cell={padding:5,border:"1px solid #294659",verticalAlign:"middle"};
+  const th={...cell,background:"#123049",color:"#b9f5ff",fontSize:12,position:"sticky",top:0,zIndex:1};
+  const btn={background:"#17394d",border:"1px solid #477184",borderRadius:9,color:"#dbf4f8",padding:"9px 12px",cursor:"pointer"};
   const ehRecebido=it=>it.status==="Recebido sem ocorrência";
   const pendentes=grupos.flatMap(g=>g.itens).filter(it=>!ehRecebido(it));
   const contagemStatus={todos:pendentes.length,"Em atraso":pendentes.filter(it=>it.status==="Em atraso").length,"Divergência":pendentes.filter(it=>it.status==="Divergência").length,"A receber":pendentes.filter(it=>it.status==="A receber").length};
@@ -3203,12 +3203,12 @@ function ComprasEntregas({usuario}) {
       <div style={{marginTop:6}}><button type="button" disabled={ocupado} style={btn} onClick={()=>{if(window.confirm("Descartar somente suas alterações ainda não salvas e carregar a versão atual do banco?"))carregar();}}>Descartar edição e atualizar</button></div>
     </div>}
     <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap"}}>
-      <button type="button" style={{...btn,background:subaba==="programacoes"?"#28786f":"#17343e"}} onClick={()=>setSubaba("programacoes")}>Programações ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status!=="Recebido sem ocorrência").length,0)})</button>
-      <button type="button" style={{...btn,background:subaba==="recebimentos"?"#28786f":"#17343e"}} onClick={()=>setSubaba("recebimentos")}>Histórico de recebimentos ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)})</button>
-      <button type="button" style={{...btn,background:subaba==="versoes"?"#28786f":"#17343e"}} onClick={()=>setSubaba("versoes")}>Versões salvas ({versoes.length})</button>
+      <button type="button" style={{...btn,background:subaba==="programacoes"?"#214456":"#112b3e"}} onClick={()=>setSubaba("programacoes")}>Programações ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status!=="Recebido sem ocorrência").length,0)})</button>
+      <button type="button" style={{...btn,background:subaba==="recebimentos"?"#214456":"#112b3e"}} onClick={()=>setSubaba("recebimentos")}>Histórico de recebimentos ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)})</button>
+      <button type="button" style={{...btn,background:subaba==="versoes"?"#214456":"#112b3e"}} onClick={()=>setSubaba("versoes")}>Versões salvas ({versoes.length})</button>
     </div>
     {subaba==="programacoes"&&<div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>
-      {[["todos","Todos os pendentes"],["Em atraso","Em atraso"],["Divergência","Divergência"],["A receber","A receber"]].map(([valor,rotulo])=><button key={valor} type="button" aria-pressed={filtroStatus===valor} onClick={()=>setFiltroStatus(valor)} style={{...btn,background:filtroStatus===valor?"#28786f":"#17343e",borderColor:filtroStatus===valor?"#8ce1d0":"#355463",fontWeight:filtroStatus===valor?700:400}}>{rotulo} ({contagemStatus[valor]})</button>)}
+      {[["todos","Todos os pendentes"],["Em atraso","Em atraso"],["Divergência","Divergência"],["A receber","A receber"]].map(([valor,rotulo])=><button key={valor} type="button" aria-pressed={filtroStatus===valor} onClick={()=>setFiltroStatus(valor)} style={{...btn,background:filtroStatus===valor?"#214456":"#112b3e",borderColor:filtroStatus===valor?"#8ce1d0":"#355463",fontWeight:filtroStatus===valor?700:400}}>{rotulo} ({contagemStatus[valor]})</button>)}
     </div>}
     {subaba!=="versoes"&&<div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"end",marginBottom:18}}>
       {subaba==="programacoes"&&<label>Fornecedor (digite)<input style={input} value={fornecedor} onChange={e=>setFornecedor(e.target.value)} placeholder="Ex.: ROMPLAS"/></label>}
@@ -3222,7 +3222,7 @@ function ComprasEntregas({usuario}) {
       <button type="button" style={btn} onClick={salvar} disabled={ocupado||!alterado}>Salvar alterações</button>
       <input style={{...input,maxWidth:220}} placeholder="Pesquisar produto / fornecedor" value={filtro} onChange={e=>setFiltro(e.target.value)}/>
     </div>}
-    {subaba==="recebimentos"&&<div style={{background:"#102832",border:"1px solid #355463",borderRadius:6,padding:12,marginBottom:14}}>
+    {subaba==="recebimentos"&&<div style={{background:"#081e32",border:"1px solid #294659",borderRadius:14,padding:12,marginBottom:14}}>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10,marginBottom:10}}>
         <strong style={{fontSize:13,color:"#c4e6e5"}}>Filtros de recebimentos</strong>
         <button type="button" style={{...btn,padding:"6px 10px",fontSize:12}} onClick={()=>{setFiltro("");setFiltroFornecedorReceb("");setFiltroProdutoReceb("");setFiltroNfReceb("");setDataInicioReceb("");setDataFimReceb("");}}>Limpar filtros</button>
@@ -3238,7 +3238,7 @@ function ComprasEntregas({usuario}) {
     </div>}
     {subaba!=="versoes"&&<p style={{color:alterado?"#f9d47d":"#89d5c5",fontSize:13}}>{alterado?"Alterações ainda não salvas.":"Versão atual: "+versaoAtual}{ocupado?" · Processando...":""}</p>}
     {mensagem&&<p role="status" style={{color:"#f9d47d"}}>{mensagem}</p>}
-    {subaba==="versoes"&&<div style={{background:"#102832",border:"1px solid #355463",padding:12,marginBottom:16}}>
+    {subaba==="versoes"&&<div style={{background:"#081e32",border:"1px solid #294659",borderRadius:14,padding:12,marginBottom:16}}>
       <strong>Versões salvas</strong><p style={{fontSize:12}}>Restaurar cria uma nova versão; nenhuma versão anterior é apagada.</p>
       <div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{versoes.map(v=><div key={v.versao} style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"center",borderBottom:"1px solid #34505e",padding:6}}>
         <span>Versão {v.versao} · {new Date(v.criado_em).toLocaleString("pt-BR")}</span>
@@ -3246,7 +3246,7 @@ function ComprasEntregas({usuario}) {
       </div>)}</div>
     </div>}
     {subaba!=="versoes"&&<><p style={{fontSize:13,color:"#a7d8d4",marginBottom:10}}>{subaba==="recebimentos"?`Histórico de recebimentos: fornecedor, matéria-prima, quantidade, número da NF, data e hora. Use os filtros acima para localizar registros.`:"Fornecedor, previsão, ordem de compra e transportadora aparecem em cada linha para facilitar a consulta."} {subaba==="programacoes"?"Role a tabela para a direita para ver NF, status, observações e ações.":""}</p>
-    {subaba==="recebimentos" ? <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto",border:"1px solid #34505e",borderRadius:6}}>
+    {subaba==="recebimentos" ? <div style={{overflowX:"auto",maxHeight:"70vh",overflowY:"auto",border:"1px solid #294659",borderRadius:12}}>
       <table style={{width:"100%",minWidth:780,borderCollapse:"collapse",tableLayout:"auto"}}>
         <thead><tr>{["FORNECEDOR","MATÉRIA-PRIMA / PRODUTO","QUANTIDADE","Nº NF","DATA DO RECEBIMENTO","HORA","AÇÃO"].map(t=><th key={t} style={{...th,textAlign:"left",padding:12}}>{t}</th>)}</tr></thead>
         <tbody>{visiveis.flatMap(g=>g.itens.map(it=>{
@@ -3272,7 +3272,7 @@ function ComprasEntregas({usuario}) {
         <tbody>{visiveis.map(g=>g.itens.map((it,i)=><tr key={it.id}>
           <td style={cell}><input style={input} value={it.produto} onChange={e=>alterarItem(g.id,it.id,"produto",e.target.value)} placeholder="Modelo / produto"/></td>
           <td style={cell}><input style={input} value={it.quantidade} onChange={e=>alterarItem(g.id,it.id,"quantidade",e.target.value)} placeholder="Ex.: 500 M"/></td>
-          <td style={{...cell,background:"#17363e"}}><input style={{...input,textAlign:"center",fontWeight:700}} value={g.fornecedor} onChange={e=>alterarGrupo(g.id,"fornecedor",e.target.value)} placeholder="Fornecedor"/></td>
+          <td style={{...cell,background:"#10283d"}}><input style={{...input,textAlign:"center",fontWeight:700}} value={g.fornecedor} onChange={e=>alterarGrupo(g.id,"fornecedor",e.target.value)} placeholder="Fornecedor"/></td>
           <td style={cell}><input style={input} value={g.previsao} onChange={e=>alterarGrupo(g.id,"previsao",e.target.value)} placeholder="Ex.: 10/12"/></td>
           <td style={cell}><input style={input} value={g.ordem} onChange={e=>alterarGrupo(g.id,"ordem",e.target.value)} placeholder="Ordem"/></td>
           <td style={cell}><input style={input} value={g.transportadora} onChange={e=>alterarGrupo(g.id,"transportadora",e.target.value)} placeholder="Transportadora"/></td>
@@ -3310,7 +3310,7 @@ function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],mater
   const [erro,setErro]=useState("");
   const [mensagem,setMensagem]=useState("");
   const trava=useRef(false);
-  const botao={padding:"8px 11px",border:"1px solid #48616a",borderRadius:7,background:"#1a2d36",color:"#c9e8e9",fontWeight:600,cursor:"pointer",fontSize:13};
+  const botao={padding:"8px 11px",border:"1px solid #3a5970",borderRadius:9,background:"#112b3e",color:"#c9e8e9",fontWeight:600,cursor:"pointer",fontSize:13};
   useEffect(()=>{
     let vivo=true;
     if(carregando)return;
@@ -3351,7 +3351,7 @@ function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],mater
     }catch(e){setErro(e.message||"Não foi possível restaurar. Atualize o histórico.");}
     finally{trava.current=false;setOcupado(false);}
   }
-  return <div style={{border:"1px solid #37525d",background:"#14232d",borderRadius:9,padding:13,margin:"10px 0",minWidth:0}}>
+  return <div style={{border:"1px solid #294659",background:"#081e32",borderRadius:16,padding:15,margin:"10px 0",minWidth:0}}>
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}>
       <strong>{codigoMaterial?"Histórico do estoque mínimo · "+codigoMaterial:"Histórico de versões do endereço"}</strong>
       <div style={{display:"flex",gap:6,flexWrap:"wrap"}}><button type="button" style={botao} disabled={ocupado||consultando||carregando} onClick={()=>setRevisao(n=>n+1)}>Atualizar histórico</button>{onFechar&&<button type="button" style={botao} disabled={ocupado} onClick={onFechar}>Fechar</button>}</div>
@@ -3399,10 +3399,10 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
   const [mostrarHistorico,setMostrarHistorico]=useState(false);
   const [erroHistorico,setErroHistorico]=useState("");
   const pendente=useRef(null),trava=useRef(false);
-  const btn={padding:"9px 12px",border:"1px solid #48616a",borderRadius:7,background:"#1a2d36",color:"#c9e8e9",fontWeight:600,cursor:"pointer",fontSize:13};
+  const btn={padding:"9px 12px",border:"1px solid #3a5970",borderRadius:9,background:"#112b3e",color:"#c9e8e9",fontWeight:600,cursor:"pointer",fontSize:13};
   const principal={...btn,background:"#55b1b7",borderColor:"#61c0c4",color:"#0e252c"};
   const perigo={...btn,borderColor:"#925c5a",color:"#f4aaaa"};
-  const painel={border:"1px solid #304650",background:"#131f29",borderRadius:10,padding:14,minWidth:0};
+  const painel={border:"1px solid #294659",background:"#081e32",borderRadius:18,padding:14,minWidth:0};
   const grid={display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10};
   const todos=enderecos.filter(e=>!romaMapaVirtual(e));
   const atual=todos.find(e=>String(e.id)===String(selecionado));
@@ -3550,7 +3550,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
       <div style={painel}>
         <div style={{fontSize:13,color:"#a6bec6",marginBottom:10}}>{lista.length} posições</div>
         <div style={{maxHeight:560,overflowY:"auto",display:"grid",gap:8}}>
-          {lista.map(e=><button type="button" key={e.id} disabled={ocupado} onClick={()=>abrir(e)} style={{...btn,textAlign:"left",padding:11,borderColor:String(e.id)===String(selecionado)?"#55b1b7":"#344955",background:String(e.id)===String(selecionado)?"#22434b":"#192a34"}}>
+          {lista.map(e=><button type="button" key={e.id} disabled={ocupado} onClick={()=>abrir(e)} style={{...btn,textAlign:"left",padding:11,borderColor:String(e.id)===String(selecionado)?"#79d9e2":"#294659",background:String(e.id)===String(selecionado)?"#214456":"#0c2539"}}>
             <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><strong>{e.codigo}</strong><small style={{color:e.ativo===false?"#f7bc85":ocupada(e)?"#84d7ba":"#acc5ce"}}>{e.ativo===false?"Inativo":ocupada(e)?"Com saldo":"Sem saldo"}</small></div>
             <div style={{fontSize:12,color:"#c0d1d6",marginTop:5}}>{e.descricao}</div><small style={{color:"#9eb8c1"}}>{ativosNaPos(e).length} vínculos</small>
           </button>)}
@@ -4393,6 +4393,155 @@ export default function Home() {
 
 .roma-inventory{display:grid;gap:16px}.roma-inventory .minimal-panel{padding:20px!important}.roma-inventory select,.roma-inventory input:not([type=checkbox]){width:100%;padding:11px 12px;border:1px solid #344955;background:#101d26;color:#e5f1f2;border-radius:8px;min-width:0}.roma-inventory label{display:block;color:#a9bec7;font-size:13px;margin:12px 0 6px}.roma-inventory .inventory-inline{display:flex;gap:7px;align-items:center;margin:0}.roma-inventory button{background:#25464a;color:#d6f5ee;border:1px solid #3d7776;padding:10px 13px;border-radius:7px;cursor:pointer}.roma-inventory button:disabled{opacity:.45;cursor:not-allowed}.roma-inventory .inventory-item{display:grid;gap:5px;border:1px solid #2c414d;border-radius:10px;padding:14px;margin:10px 0;background:#15232e}.roma-inventory .inventory-item small{color:#a8bfc6}.roma-inventory .inventory-inputrow{display:flex;gap:8px;flex-wrap:wrap}.roma-inventory .inventory-inputrow input{flex:1;min-width:140px}.roma-inventory .inventory-extra{display:grid;gap:8px;border-top:1px solid #31454c;margin-top:18px;padding-top:15px}.roma-inventory .inventory-extra h3{margin:0}.roma-inventory .inventory-extra p{margin:0;color:#a8bfc6}.roma-inventory .inventory-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.roma-inventory .inventory-success{color:#81dcc3!important}.roma-inventory .inventory-error{color:#ff9d9d!important}.roma-inventory .inventory-subtitle{margin:15px 0;color:#d4e7e9}.roma-inventory .inventory-metrics>div{background:#15232e;border:1px solid #2c414d;border-radius:10px;padding:16px;display:grid;gap:5px}.roma-inventory .inventory-metrics small{color:#9db7c2}.roma-inventory .inventory-metrics strong{color:#edf7f6;font-size:22px}
 
+
+/* 16-A | Identidade visual aprovada: cartões azul-marinho, superfícies lisas,
+   cantos arredondados e contraste de leitura. Somente área autenticada. */
+.roma-shell .emerald-workspace{
+  --roma16-canvas:#09121c;
+  --roma16-sidebar:#0b1925;
+  --roma16-panel:#0c1b2a;
+  --roma16-card:#081e32;
+  --roma16-raised:#10283d;
+  --roma16-border:#294659;
+  --roma16-line:#294659;
+  --roma16-text:#e9f1f7;
+  --roma16-muted:#a9bfcc;
+  --roma16-heading:#b9f5ff;
+  --roma16-accent:#79d9e2;
+  background:var(--roma16-canvas)!important;
+  color:var(--roma16-text)!important;
+}
+.roma-shell:has(.emerald-workspace){background:#09121c!important}
+.roma-shell .emerald-sidebar{background:#0b1925!important;border-right-color:#294659!important}
+.roma-shell .minimal-brand span{color:#79d9e2!important}
+.roma-shell .emerald-menu-item{border-radius:10px!important;color:#adc2d0!important}
+.roma-shell .emerald-menu-item:hover,.roma-shell .emerald-menu-item.is-active{
+  background:#17384d!important;color:#d9f6fa!important;box-shadow:inset 3px 0 #79d9e2!important
+}
+.roma-shell .emerald-content{background:var(--roma16-canvas)!important;color:var(--roma16-text)!important}
+.roma-shell .emerald-content .minimal-top{border-bottom-color:var(--roma16-border)!important}
+.roma-shell .emerald-content .minimal-eyebrow{color:var(--roma16-accent)}
+.roma-shell .emerald-content .minimal-top p,.roma-shell .emerald-content .minimal-hint{
+  color:var(--roma16-muted)!important
+}
+.roma-shell .emerald-content .minimal-top h1{color:var(--roma16-text)!important}
+.roma-shell .emerald-content .roma-kicker{color:var(--roma16-accent)!important}
+.roma-shell .emerald-content .roma-kicker:before{background:var(--roma16-accent);box-shadow:none}
+
+/* Painéis externos e cartões internos têm a mesma identidade, sem brilho ou
+   cantos assimétricos. As cores de situação continuam nos elementos originais. */
+.roma-shell .emerald-content .minimal-panel,
+.roma-shell .emerald-content .roma-panel{
+  background:var(--roma16-panel)!important;border:1px solid var(--roma16-border)!important;
+  border-radius:18px!important;box-shadow:none!important;color:var(--roma16-text)!important;
+}
+.roma-shell .emerald-content .minimal-card,
+.roma-shell .emerald-content article,
+.roma-shell .emerald-content .roma-panel article{
+  background:var(--roma16-card)!important;border:1px solid var(--roma16-border)!important;
+  border-radius:18px!important;box-shadow:none!important;color:var(--roma16-text)!important;
+  min-width:0;overflow-wrap:anywhere;
+}
+.roma-shell .emerald-content article:before,
+.roma-shell .emerald-content article:after{display:none!important;content:none!important}
+.roma-shell .emerald-content article:hover{transform:none!important;border-color:#3b5d72!important;box-shadow:none!important}
+.roma-shell .emerald-content article strong,
+.roma-shell .emerald-content .inventory-item>strong{color:var(--roma16-heading);letter-spacing:0}
+.roma-shell .emerald-content article p{color:var(--roma16-text)}
+.roma-shell .emerald-content article small,
+.roma-shell .emerald-content .minimal-card small,
+.roma-shell .emerald-content .minimal-card em{color:var(--roma16-muted)}
+.roma-shell .emerald-content .minimal-card strong{color:var(--roma16-heading)}
+.roma-shell .emerald-content .minimal-panel-head{flex-wrap:wrap}
+.roma-shell .emerald-content .minimal-panel-head>div{min-width:0}
+.roma-shell .emerald-content .minimal-panel h2,
+.roma-shell .emerald-content .roma-panel h2{color:var(--roma16-heading)!important}
+.roma-shell .emerald-content .minimal-footnote{color:var(--roma16-muted)!important}
+.roma-shell .emerald-content .minimal-sectors button,
+.roma-shell .emerald-content .minimal-shortcuts button{
+  background:var(--roma16-card)!important;border:1px solid var(--roma16-border)!important;
+  border-radius:14px!important;color:var(--roma16-text)!important
+}
+.roma-shell .emerald-content .minimal-sectors button:hover,
+.roma-shell .emerald-content .minimal-shortcuts button:hover{background:var(--roma16-raised)!important;border-color:var(--roma16-accent)!important}
+.roma-shell .emerald-content .minimal-sectors strong{color:var(--roma16-heading)}
+.roma-shell .emerald-content .minimal-sectors small{color:var(--roma16-muted)}
+
+/* Inputs e ações: mantém cor verde de confirmação e vermelho/âmbar dos
+   avisos. Não uniformizar backgrounds semânticos nem os dados dos gráficos. */
+.roma-shell .emerald-content input:not([type=checkbox]):not([type=radio]),
+.roma-shell .emerald-content select,
+.roma-shell .emerald-content textarea{
+  background:#0a1927!important;color:var(--roma16-text)!important;
+  border:1px solid #355367!important;border-radius:10px!important;box-shadow:none!important
+}
+.roma-shell .emerald-content input::placeholder{color:#a0b4c3!important}
+.roma-shell .emerald-content button{border-radius:10px!important;text-shadow:none!important;box-shadow:none!important}
+.roma-shell .emerald-content button:disabled{cursor:not-allowed;opacity:.55}
+.roma-shell .emerald-content button:focus-visible,
+.roma-shell .emerald-content input:focus-visible,
+.roma-shell .emerald-content select:focus-visible,
+.roma-shell .emerald-content textarea:focus-visible{outline:2px solid var(--roma16-accent)!important;outline-offset:2px!important}
+.roma-shell .emerald-content .minimal-tools button{
+  background:#112b3e!important;color:#e0eff6!important;border:1px solid #355367!important;border-radius:10px!important
+}
+.roma-shell .emerald-content .minimal-panel-head>button{
+  background:#79d9e2!important;color:#081e32!important;border:1px solid #79d9e2!important;font-weight:650!important
+}
+.roma-shell .emerald-content button[aria-pressed="true"]:not(:disabled):not(.roma-map-pos){
+  border-color:var(--roma16-accent)!important;background:#214456!important;color:#e8fafd!important
+}
+.roma-shell .emerald-content .roma-est-mat-metricas,
+.roma-shell .emerald-content .roma-est-mat-rodape{border-color:var(--roma16-line)}
+.roma-shell .emerald-content .roma-est-mat-metricas span{color:var(--roma16-muted)}
+.roma-shell .emerald-content .roma-est-mat-rodape button{background:#112b3e!important;border-color:#3a5970!important;color:#dcf1f8!important}
+.roma-shell .emerald-content .roma-est-mat-rodape .roma-est-mat-editar{background:#175379!important;border-color:#79d9e2!important;color:#fff!important}
+
+/* Tabelas de operação continuam tabelas, com rolagem e cabeçalhos fixos
+   originais. Não modifica os estilos de linha que expressam situações. */
+.roma-shell .emerald-content .minimal-table-scroll{
+  border:1px solid var(--roma16-border);border-radius:12px;min-width:0;
+}
+.roma-shell .emerald-content table th{background:#123049!important;color:var(--roma16-heading)!important;border-color:var(--roma16-border)!important}
+.roma-shell .emerald-content table td{border-color:var(--roma16-border)!important}
+
+/* Consulta de endereçamento: cada resultado tem seu próprio cartão. */
+.roma-shell .emerald-content .roma-theme-address-results{
+  background:transparent!important;border:0!important;padding:0!important
+}
+.roma-shell .emerald-content .roma-theme-address-results>div{
+  background:var(--roma16-card)!important;
+  border:1px solid var(--roma16-border)!important;border-radius:18px;
+  padding:16px!important;margin-top:10px;overflow-wrap:anywhere
+}
+.roma-shell .emerald-content .roma-theme-address-results>div>strong{color:var(--roma16-heading)}
+
+/* Inventário: os números, as contagens e os estados de conclusão não mudam. */
+.roma-shell .emerald-content .roma-inventory .inventory-item,
+.roma-shell .emerald-content .roma-inventory .inventory-metrics>div{
+  background:var(--roma16-card);border:1px solid var(--roma16-border);border-radius:16px
+}
+.roma-shell .emerald-content .roma-inventory .inventory-extra{
+  background:var(--roma16-card);border:1px solid var(--roma16-border);border-radius:14px;padding:14px
+}
+.roma-shell .emerald-content .roma-inventory .inventory-metrics strong{color:var(--roma16-heading)}
+
+/* Planta: conservar as cores de cada setor, posição, ação, legenda e QR. */
+.roma-shell .emerald-content .roma-map .roma-map-viewport{background:#0a1725;border-color:var(--roma16-border);border-radius:16px}
+.roma-shell .emerald-content .roma-map .roma-map-sector{background:var(--roma16-card);border-radius:14px}
+.roma-shell .emerald-content .roma-map .roma-map-pos{background:#10283d;border-radius:10px!important}
+.roma-shell .emerald-content .roma-map .roma-map-pos:hover{background:#1c3d52}
+.roma-shell .emerald-content .roma-map .roma-map-pos.selected{background:#214456}
+.roma-shell .emerald-content .roma-map .roma-map-original{background:#0a1725;border-color:var(--roma16-border);border-radius:14px}
+
+@media(max-width:650px){
+  .roma-shell .emerald-workspace .emerald-sidebar{border-bottom-color:#294659!important}
+  .roma-shell .emerald-content .minimal-panel,.roma-shell .emerald-content .roma-panel{border-radius:14px!important}
+  .roma-shell .emerald-content .minimal-panel{padding:16px}
+  .roma-shell .emerald-content article{border-radius:16px!important}
+  .roma-shell .emerald-content .minimal-panel-head>button{max-width:100%;white-space:normal}
+}
+
 `}</style>
       <div className="hud-topline"><span>◉ ROMA // INDUSTRIAL INTELLIGENCE</span><span>WMS · SIGNATURE 3.0</span></div>
       <div className="roma-dashboard">
@@ -4594,7 +4743,7 @@ export default function Home() {
                       Selecione corredor, lado e gaiola nos campos abaixo, ou utilize a lista completa. A entrada será registrada no endereço escolhido, sem retirar o material do endereço anterior. Após salvar, o novo saldo aparecerá também no Endereçamento.
                     </div>}
                   </div>}
-                  {tipoMov !== "SAIDA" && materialMov && alterarDestinoManual && <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,padding:12,border:"1px solid #356f77",borderRadius:9,background:"#142b35"}}>
+                  {tipoMov !== "SAIDA" && materialMov && alterarDestinoManual && <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,padding:12,border:"1px solid #294659",borderRadius:14,background:"#081e32"}}>
                     <label>1. Corredor / área
                       <select style={fieldStyle} value={corredorDestinoMov} onChange={e=>{setCorredorDestinoMov(e.target.value);setLadoDestinoMov("");setDestinoMov("");alterarMovimentacao();}}>
                         <option value="">Selecione o corredor</option>
@@ -4622,7 +4771,7 @@ export default function Home() {
                       <optgroup label="Outros endereços (alteração manual)">{enderecos.filter(e=>e.ativo !== false && !String(e.codigo).startsWith("VIRTUAL-") && !candidatosDestinoMov.some(c=>String(c.id)===String(e.id))).map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}</optgroup>
                     </select>
                   </label>}
-                  {tipoMov !== "SAIDA" && materialMov && <div style={{padding:12,border:"1px solid #356f77",borderRadius:8,background:"#112d36",color:"#c9f4ed"}}>
+                  {tipoMov !== "SAIDA" && materialMov && <div style={{padding:12,border:"1px solid #3a5970",borderRadius:14,background:"#081e32",color:"#c9f4ed"}}>
                     {destinoAutomaticoMov&&!alterarDestinoManual&&!carregando&&!avisos.length ? "✓ Endereço cadastrado identificado automaticamente." : candidatosDestinoMov.length > 0 ? "Confira a localização e escolha o destino correto. Referências de grupo ou divergências não são selecionadas automaticamente." : "Nenhum destino inequívoco vinculado ao material. Escolha manualmente um endereço cadastrado; não será criado endereço provisório automaticamente."}
                     {destinoMov && <div style={{marginTop:8}}>Saldo atual no destino: <strong>{quantidadeComUnidade(saldoDestinoMov,materialMov,materialById.get(materialMov))}</strong>{tipoMov === "ENTRADA" && Number.isFinite(qtdPreviewMov) && qtdPreviewMov > 0 && <> · Saldo previsto: <strong>{quantidadeComUnidade(saldoDestinoMov+qtdPreviewMov,materialMov,materialById.get(materialMov))}</strong></>}</div>}
                   </div>}
@@ -4658,7 +4807,7 @@ export default function Home() {
                 <p style={{ color: "#cbd5e1", lineHeight: 1.5 }}>Os saldos registrados e as referências de armazenamento são exibidos separadamente. Uma referência não altera o saldo oficial.</p>
                 <button type="button" onClick={() => setRecarregar(n => n + 1)} disabled={carregando} style={{ padding: "10px 16px", marginBottom: 14, background: "#0868a8", border: "1px solid #3ce9ff", color: "white", cursor: "pointer" }}>Atualizar estoque</button>
                 <input style={fieldStyle} aria-label="Pesquisar endereços" placeholder="Pesquisar endereço, código, cor, família ou material" value={buscaEndereco} onChange={e => setBuscaEndereco(e.target.value)} />
-                {termoEndereco && <section style={{ margin: "15px 0", padding: 14, border: "1px solid #3ce9ff", background: "#06233b" }}>
+                {termoEndereco && <section className="roma-theme-address-results" style={{ margin: "15px 0", padding: 14, border: "1px solid #3ce9ff", background: "#06233b" }}>
                   <strong style={{ color: "#8ef5ff" }}>Matérias-primas encontradas: {materiaisEncontrados.length}</strong>
                   {materiaisEncontrados.map(m => {
                     const {fisicos, virtuais, semSaldoLocal, referenciasGrupo, referenciaSemGaiola, localConhecido, divergencias, detalhe} = enderecamentoMaterial(m);
@@ -4693,7 +4842,7 @@ export default function Home() {
                     </div>
                     <p style={{ margin: "12px 0 6px" }}>{e.descricao}</p>
                     <small style={{ color: "#cbd5e1" }}>Área: {e.area} · {e.ativo ? "Ativo" : "Inativo"}</small>
-                    <div style={{ marginTop: 14, padding: 13, background: "rgba(0,188,255,.07)", border: "1px solid rgba(60,233,255,.35)" }}>
+                    <div style={{ marginTop: 14, padding: 13, background: "#0b2539", border: "1px solid #294659", borderRadius: 14 }}>
                                              <strong style={{ color: "#8ef5ff" }}>{romaMapaVirtual(e)?"SALDO A DISTRIBUIR":"ESTOQUE NESTE ENDEREÇO"}</strong>
                        <p style={{ margin: "8px 0", color: "#86efac", fontWeight: 700 }}>
                          {(() => {
