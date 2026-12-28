@@ -2379,7 +2379,7 @@ function InteligenciaEstoque({ sessao, recarregar }) {
   const filtrosEstilo={...fieldStyle,background:"#142630",color:"#e6f0f5",border:"1px solid #34515c",fontSize:14,padding:10,borderRadius:8};
   const metric=(titulo,valor,info)=> <div key={titulo} className="minimal-card"><small>{titulo}</small><strong>{fmt(valor,0)}</strong><em>{info}</em></div>;
   const valor=(v,u)=>v==null?"—":`${fmt(v)} ${unidadeNome(u)}`;
-  const materialCel=m=><><strong>{m.codigo} — {m.descricao}</strong>{m.variante&&<small style={{display:"block"}}>{m.variante}</small>}<small style={{display:"block",color:"#91a9b3"}}>{m.familia||"Sem família"} · {unidadeNome(m.unidade)}</small></>;
+  const campoAnalise=(titulo,conteudo,corValor)=> <div><span>{titulo}</span><b style={{color:corValor}}>{conteudo??"—"}</b></div>;
   const exportar=(nomeArquivo,headers,rows)=>{
     const cel=v=>{const s=String(v??"");const safe=typeof v==="string"&&/^[\s]*[=+\-@\t\r]/.test(s)?"'"+s:s;return '"'+safe.replace(/"/g,'""')+'"';};
     const csv="\uFEFF"+[headers,...rows].map(row=>row.map(cel).join(";")).join("\r\n");
@@ -2431,11 +2431,36 @@ function InteligenciaEstoque({ sessao, recarregar }) {
           {abaLocal==="abc"&&seletor(origemABC,setOrigemABC,[["todas","Todas as fontes"],["MOVI","Saídas registradas no WMS"],["HISTORICO_ESTIMADO","Estimativa pela planilha"]],"Base do consumo")}
         </div>
         <p style={{color:"#9fb8c4",fontSize:12}}>{fmt(filtrados.length,0)} materiais encontrados.</p>
-        <div className="minimal-table-scroll"><table><thead><tr><th>Material</th><th>Saldo oficial</th>{abaLocal==="compras"?<><th>Mínimo</th><th>Reposição até mínimo</th><th>Simulação 30 dias</th><th>Base do cálculo</th><th>Situação</th></>:abaLocal==="ruptura"?<><th>Consumo Diário Estimado</th><th>Tempo de Rendimento (em dias)</th><th>Base do cálculo</th><th>Situação</th></>:<><th>Consumo em 30 dias / estimativa equivalente</th><th>Base do consumo</th><th>Participação no consumo</th></>}<th>Histórico</th></tr></thead>
-        <tbody>{visiveis.map(m=><tr key={m.material_id}><td>{materialCel(m)}</td><td>{valor(m.saldo_total,m.unidade)}{Number(m.saldo_virtual)>0&&<small style={{display:"block",color:"#f2ce83"}}>Sem endereço físico: {valor(m.saldo_virtual,m.unidade)}</small>}{!m.unidade&&<small style={{display:"block",color:"#f2ce83"}}>Revisar unidade</small>}</td>
-          {abaLocal==="compras"?<><td>{valor(m.estoque_minimo,m.unidade)}</td><td style={{color:Number(m.reposicao_minimo)>0?"#f2ce83":undefined}}>{valor(m.reposicao_minimo,m.unidade)}</td><td>{valor(m.simulacao_30_dias,m.unidade)}</td><td>{labels[m.fonte_previsao]}</td><td style={{color:cor(m.situacao)}}>{labels[m.situacao]}</td></>:abaLocal==="ruptura"?<><td>{valor(m.media_diaria,m.unidade)}</td><td>{m.dias_cobertura==null?"—":fmt(m.dias_cobertura,1)+" dias"}</td><td style={{color:cor(m.fonte_previsao)}}>{labels[m.fonte_previsao]}</td><td style={{color:cor(m.risco)}}>{labels[m.risco]}</td></>:<><td>{valor(m.volume_abc,m.unidade)}</td><td>{labels[m.fonte_abc]||"Dados insuficientes"}</td><td><strong style={{color:m.classe_abc==="A"?"#f2ce83":"#a8d9d5"}}>{({A:"A — Maior",B:"B — Intermediária",C:"C — Menor"})[m.classe_abc]||"Sem classificação"}</strong></td></>}
-          <td>{botao("Ver histórico",()=>{setMaterialHist(m.material_id);trocaAba("historico");},false,!m.leituras_historico)}</td></tr>)}
-          {!visiveis.length&&<tr><td colSpan={8}>Nenhum material corresponde aos filtros.</td></tr>}</tbody></table></div>
+        {visiveis.map(m=><article key={m.material_id} style={cardStyle}>
+          <strong>{m.codigo}</strong>
+          <p style={{margin:"12px 0"}}>{m.descricao}{m.variante?" — "+m.variante:""}</p>
+          <p style={{color:"#a6e9ff",fontSize:14}}>Família: {m.familia||"Sem família"} · {unidadeNome(m.unidade)}</p>
+          <p style={{color:"#86efac",fontWeight:700,margin:"10px 0"}}>Saldo oficial: {valor(m.saldo_total,m.unidade)}</p>
+          {Number(m.saldo_virtual)>0&&<p style={{color:"#f2ce83",fontSize:13,margin:"6px 0 10px"}}>Sem endereço físico: {valor(m.saldo_virtual,m.unidade)}</p>}
+          {!m.unidade&&<p style={{color:"#f2ce83",fontSize:13,margin:"6px 0 10px"}}>Revisar unidade</p>}
+          <div className="roma-est-mat-metricas">
+            {abaLocal==="compras"?<>
+              {campoAnalise("Estoque mínimo",valor(m.estoque_minimo,m.unidade))}
+              {campoAnalise("Reposição até mínimo",valor(m.reposicao_minimo,m.unidade),Number(m.reposicao_minimo)>0?"#f2ce83":undefined)}
+              {campoAnalise("Simulação 30 dias",valor(m.simulacao_30_dias,m.unidade))}
+              {campoAnalise("Base do cálculo",labels[m.fonte_previsao],cor(m.fonte_previsao))}
+              {campoAnalise("Situação",labels[m.situacao],cor(m.situacao))}
+            </>:abaLocal==="ruptura"?<>
+              {campoAnalise("Consumo Diário Estimado",valor(m.media_diaria,m.unidade))}
+              {campoAnalise("Tempo de Rendimento (em dias)",m.dias_cobertura==null?"—":fmt(m.dias_cobertura,1)+" dias")}
+              {campoAnalise("Base do cálculo",labels[m.fonte_previsao],cor(m.fonte_previsao))}
+              {campoAnalise("Situação",labels[m.risco],cor(m.risco))}
+            </>:<>
+              {campoAnalise("Consumo em 30 dias / estimativa equivalente",valor(m.volume_abc,m.unidade))}
+              {campoAnalise("Base do consumo",labels[m.fonte_abc]||"Dados insuficientes")}
+              {campoAnalise("Participação no consumo",({A:"A — Maior",B:"B — Intermediária",C:"C — Menor"})[m.classe_abc]||"Sem classificação",m.classe_abc==="A"?"#f2ce83":"#a8d9d5")}
+            </>}
+          </div>
+          <div className="roma-est-mat-rodape" style={{justifyContent:"flex-end",borderTop:0,paddingTop:0}}>
+            {botao("Ver histórico",()=>{setMaterialHist(m.material_id);trocaAba("historico");},false,!m.leituras_historico)}
+          </div>
+        </article>)}
+        {!visiveis.length&&<p style={{color:"#a7cbd8"}}>Nenhum material corresponde aos filtros.</p>}
         {pager(pg,paginas,setPagina)}
         <p className="minimal-hint">Enquanto o WMS não tiver 30 dias de registros de movimentação, a estimativa usa reduções de saldo dos últimos 60 dias disponíveis na planilha, quando há dados suficientes. Intervalos maiores que 7 dias não entram no cálculo. Pedidos a receber não estão incluídos. Confira os saldos sem endereço físico antes de comprar.</p>
       </div>}
