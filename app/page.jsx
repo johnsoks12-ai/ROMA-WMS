@@ -19,6 +19,188 @@ const fieldStyle = {
 };
 const cardStyle = { padding: 20, background: "linear-gradient(135deg, rgba(13,42,72,.95), rgba(3,17,35,.97))", border: "1px solid rgba(64,185,255,.36)", boxShadow: "0 8px 24px rgba(0,0,0,.2)", borderRadius: 4, marginBottom: 12 };
 
+
+// 14-D: um canal privado por sessao, com invalidacao por modulo.
+// O Broadcast envia somente o nome do modulo; todas as leituras permanecem no RLS.
+// O monitor 14-C continua ativo a cada 15 s, inclusive se o WebSocket falhar.
+const ROMA14C_INTERVALO=15000;
+const ROMA14D_DEBOUNCE=160;
+const ROMA14D_TOPICO="roma-wms-14d-sinc";
+const ROMA14D_MODULOS=new Set(["estoque","compras","inventario"]);
+const roma14dOuvintes=new Set();
+let roma14dRemocao=Promise.resolve();
+
+function roma14dOuvir(usuario,modulo,callback){
+  const ouvinte={usuario,modulo,callback};
+  roma14dOuvintes.add(ouvinte);
+  return()=>roma14dOuvintes.delete(ouvinte);
+}
+function roma14dAvisar(usuario,modulo){
+  if(modulo!=="todos"&&!ROMA14D_MODULOS.has(modulo))return;
+  for(const o of [...roma14dOuvintes]){
+    if(o.usuario===usuario&&(modulo==="todos"||o.modulo===modulo)){
+      try{o.callback();}catch(_){/* A consulta de reserva permanece ativa. */}
+    }
+  }
+}
+function roma14dRemoverCanal(cliente,canal){
+  if(!canal)return;
+  // Evita uma nova assinatura no mesmo topico enquanto a anterior sai.
+  try{roma14dRemocao=Promise.resolve(cliente.removeChannel(canal)).catch(()=>{});}
+  catch(_){roma14dRemocao=Promise.resolve();}
+}
+function roma14dAbrirCanal(cliente,usuario,estado){
+  let vivo=true,canal=null,iniciando=false,retentar=null;
+
+  function cancelarRetentativa(){
+    if(retentar!==null){window.clearTimeout(retentar);retentar=null;}
+  }
+  function agendar(){
+    if(!vivo||retentar!==null)return;
+    retentar=window.setTimeout(()=>{retentar=null;conectar();},ROMA14C_INTERVALO);
+  }
+  async function conectar(){
+    if(!vivo||iniciando||canal||navigator.onLine===false)return;
+    cancelarRetentativa();
+    iniciando=true;
+    try{
+      await roma14dRemocao;
+      if(!vivo)return;
+      // Sem token manual: usa a sessao atual do Supabase, incluindo renovacoes.
+      if(typeof cliente.realtime?.setAuth==="function")await cliente.realtime.setAuth();
+      if(!vivo)return;
+      const atual=cliente.channel(ROMA14D_TOPICO,{config:{private:true}});
+      canal=atual;
+      atual.on("broadcast",{event:"alteracao"},mensagem=>{
+        if(!vivo||canal!==atual)return;
+        const modulo=mensagem?.payload?.modulo;
+        if(!ROMA14D_MODULOS.has(modulo))return;
+        estado("tempo-real");
+        roma14dAvisar(usuario,modulo);
+      }).subscribe(status=>{
+        if(!vivo||canal!==atual)return;
+        if(status==="SUBSCRIBED"){
+          estado("tempo-real");
+          // Recupera inclusive mudancas ocorridas durante uma queda de conexao.
+          roma14dAvisar(usuario,"todos");
+        }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
+          // O SDK tenta reconectar; o monitor HTTP permanece em funcionamento.
+          estado("reserva");
+        }else if(status==="CLOSED"){
+          estado("reserva");
+          canal=null;
+          roma14dRemoverCanal(cliente,atual);
+          agendar();
+        }
+      });
+    }catch(_){
+      if(vivo){
+        estado("reserva");
+        const anterior=canal;canal=null;
+        roma14dRemoverCanal(cliente,anterior);
+        agendar();
+      }
+    }finally{iniciando=false;}
+  }
+  function offline(){if(vivo)estado("reserva");}
+  function online(){if(vivo){roma14dAvisar(usuario,"todos");conectar();}}
+  estado("reserva");
+  window.addEventListener("online",online);
+  window.addEventListener("offline",offline);
+  conectar();
+  return()=>{
+    vivo=false;
+    cancelarRetentativa();
+    window.removeEventListener("online",online);
+    window.removeEventListener("offline",offline);
+    const anterior=canal;canal=null;
+    roma14dRemoverCanal(cliente,anterior);
+  };
+}
+function useRoma14dCanal(usuario){
+  const [estado,setEstado]=useState("reserva");
+  useEffect(()=>{
+    if(!usuario||!supabase){setEstado("reserva");return;}
+    return roma14dAbrirCanal(supabase,usuario,setEstado);
+  },[usuario]);
+  return estado;
+}
+function roma14cIniciarMonitor({consultar,aplicar,notificar,forcar=()=>false,ouvir=null}) {
+  let ativo=true,emCurso=false,ultima=null;
+  let sinaisRecebidos=0,sinaisAplicados=0,timerSinal=null;
+
+  function agendarSinal(){
+    if(!ativo||document.hidden||navigator.onLine===false||timerSinal!==null)return;
+    timerSinal=window.setTimeout(()=>{
+      timerSinal=null;
+      conferir();
+    },ROMA14D_DEBOUNCE);
+  }
+  function sinal(){
+    if(!ativo)return;
+    sinaisRecebidos++;
+    agendarSinal();
+  }
+  async function conferir(){
+    if(!ativo||emCurso||document.hidden)return;
+    if(navigator.onLine===false){notificar("Sem conexão; a atualização automática será retomada quando a rede voltar.");return;}
+    emCurso=true;
+    const sinalAtual=sinaisRecebidos;
+    try{
+      const {data,error}=await consultar();
+      if(!ativo)return;
+      if(error)throw error;
+      if(typeof data!=="string"||!/^[a-f0-9]{32}$/i.test(data))throw new Error("Revisão inválida.");
+      // O sinal server-side tambem cobre atualizacoes de historicos nao
+      // incluidas no hash 14-C e e confirmado apenas apos o modulo aceitar.
+      if(ultima!==data||sinalAtual>sinaisAplicados||forcar()){
+        const aceito=await aplicar(data);
+        if(!ativo)return;
+        if(aceito===true){ultima=data;sinaisAplicados=sinalAtual;}
+      }
+      notificar("");
+    }catch(e){
+      if(ativo)notificar("Atualização automática indisponível. Use Atualizar enquanto a conexão é restabelecida.");
+    }finally{
+      emCurso=false;
+      // Um aviso recebido durante a leitura inicia outra verificacao.
+      // Revisao recusada por rascunho espera o proximo ciclo/aviso, sem loop.
+      if(ativo&&sinaisRecebidos>sinalAtual)agendarSinal();
+    }
+  }
+  const pararOuvir=typeof ouvir==="function"?ouvir(sinal):null;
+  const timer=window.setInterval(conferir,ROMA14C_INTERVALO);
+  window.addEventListener("focus",conferir);
+  window.addEventListener("online",conferir);
+  window.addEventListener("offline",conferir);
+  document.addEventListener("visibilitychange",conferir);
+  conferir();
+  return ()=>{
+    ativo=false;
+    pararOuvir?.();
+    window.clearInterval(timer);
+    if(timerSinal!==null)window.clearTimeout(timerSinal);
+    window.removeEventListener("focus",conferir);
+    window.removeEventListener("online",conferir);
+    window.removeEventListener("offline",conferir);
+    document.removeEventListener("visibilitychange",conferir);
+  };
+}
+function useRoma14cSincronizacao(usuario,modulo,inventarioId,aplicar,notificar,forcar){
+  const callbacks=useRef({aplicar,notificar,forcar});
+  callbacks.current={aplicar,notificar,forcar};
+  useEffect(()=>{
+    if(!usuario||!supabase)return;
+    return roma14cIniciarMonitor({
+      consultar:()=>supabase.rpc("roma14c_revisao",{p_modulo:modulo,p_inventario_id:inventarioId||null}),
+      aplicar:revisao=>callbacks.current.aplicar(revisao),
+      notificar:mensagem=>callbacks.current.notificar?.(mensagem),
+      forcar:()=>callbacks.current.forcar?.()===true,
+      ouvir:fn=>roma14dOuvir(usuario,modulo,fn)
+    });
+  },[usuario,modulo,inventarioId]);
+}
+
 async function fetchAll(table, columns, orderColumn) {
   const rows = [];
   for (let from = 0; ; from += PAGE_SIZE) {
@@ -1844,9 +2026,18 @@ function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[]
   // O estado de inventário é consultado continuamente apenas enquanto o mapa estiver nesse modo.
   useEffect(()=>{
     if(!sessao?.user?.id||!supabase||modo!=="inventario"||visual!=="interativo")return;
-    let ativo=true,emCurso=false, primeira=true;
+    let ativo=true,emCurso=false,primeira=true,sinalPendente=false,timerSinal=null;
+    function agendarSinal(){
+      if(!ativo||document.hidden||navigator.onLine===false||timerSinal!==null)return;
+      timerSinal=window.setTimeout(()=>{timerSinal=null;carregar();},ROMA14D_DEBOUNCE);
+    }
+    const pararOuvir=roma14dOuvir(sessao.user.id,"inventario",()=>{
+      sinalPendente=true;
+      agendarSinal();
+    });
     async function carregar(){
-      if(!ativo||emCurso)return;emCurso=true;
+      if(!ativo||emCurso||document.hidden||navigator.onLine===false)return;
+      emCurso=true;sinalPendente=false;
       if(primeira)setInv(v=>({...v,carregando:true,erro:"",pronto:false}));
       try{
         const {data,error}=await supabase.rpc("roma12_planta_contexto",{p_inventario_id:inventarioId||null});
@@ -1854,10 +2045,12 @@ function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[]
         if(!data||data.versao!=="12-A"||!Array.isArray(data.inventarios)||!Array.isArray(data.progresso))throw new Error("Consulta de inventário indisponível.");
         if(ativo)setInv({...data,carregando:false,erro:"",pronto:true});
       }catch(e){if(ativo)setInv({inventarios:[],selecionado:null,progresso:[],carregando:false,erro:e?.message||"Não foi possível consultar inventários.",pronto:false});}
-      finally{emCurso=false;primeira=false;}
+      finally{emCurso=false;primeira=false;if(sinalPendente)agendarSinal();}
     }
-    carregar();const timer=setInterval(carregar,30000);
-    return()=>{ativo=false;clearInterval(timer);};
+    carregar();const timer=setInterval(carregar,ROMA14C_INTERVALO);
+    window.addEventListener("focus",carregar);window.addEventListener("online",carregar);
+    document.addEventListener("visibilitychange",carregar);
+    return()=>{ativo=false;pararOuvir();clearInterval(timer);if(timerSinal!==null)window.clearTimeout(timerSinal);window.removeEventListener("focus",carregar);window.removeEventListener("online",carregar);document.removeEventListener("visibilitychange",carregar);};
   },[sessao?.user?.id,modo,visual,inventarioId,refresh,recarregar]);
   useEffect(()=>{
     if(!pSelecionado||detalheTab!=="movimentacoes"||visual!=="interativo"||!sessao?.user?.id||!supabase)return;
@@ -2295,6 +2488,8 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
   const [historico,setHistorico]=useState(null);
   const [confirmacao,setConfirmacao]=useState(null);
   const [motivo,setMotivo]=useState("");
+  const [avisoSync,setAvisoSync]=useState("");
+  const [syncPendente,setSyncPendente]=useState(false);
   const trava=useRef(false);
   const ativoRef=useRef(true);
   useEffect(()=>{ativoRef.current=true;return()=>{ativoRef.current=false;};},[]);
@@ -2362,9 +2557,9 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
     }
   }
   async function executar(fn){
-    if(trava.current||!supabase)return;
+    if(trava.current||!supabase)return false;
     trava.current=true;setOcupado(true);setErro("");setMensagem("");
-    try{await fn();}catch(e){if(ativoRef.current)setErro(formatarErro(e));}
+    try{await fn();return true;}catch(e){if(ativoRef.current)setErro(formatarErro(e));return false;}
     finally{trava.current=false;if(ativoRef.current)setOcupado(false);}
   }
   async function carregarLista(){
@@ -2393,11 +2588,35 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
     if(ativoRef.current)setDetalhes({id,planejamento:plan[0]||null,escopos:esc,linhas:lin,concluidos:con,recontagens:rec,progresso:progresso||[]});
   }
   useEffect(()=>{if(sessao?.user?.id&&supabase)executar(carregarLista);},[sessao?.user?.id]);
+  // Conservador: qualquer campo de contagem editado, material extra,
+  // prévia ou confirmação aberta impede a atualização automática dos detalhes.
+  const rascunhoInventario=Boolean(
+    Object.keys(quantidades).length||Object.keys(observacoes).length||Object.keys(segundas).length||
+    extra.material_id||extra.quantidade||extra.observacao
+  );
+  useRoma14cSincronizacao(sessao?.user?.id,"inventario",inventarioId||null,async()=>{
+    if(trava.current||ocupado)return false;
+    if(rascunhoInventario||previa||confirmacao){
+      setSyncPendente(true);return false;
+    }
+    // Não chama atualizarTudo(): essa ação manual limpa os campos de contagem.
+    const ok=await executar(async()=>{
+      await carregarLista();
+      if(inventarioId){setHistorico(null);await carregar(inventarioId);}
+    });
+    if(ok)setSyncPendente(false);
+    return ok;
+  },setAvisoSync);
   function resetSelecao(){
-    setPrevia(null);setSyncAlvos([]);setHistorico(null);setRevisao(false);setQuantidades({});setObservacoes({});setSegundas({});setFiltro("todos");escolherEndereco("");
+    setSyncPendente(false);setPrevia(null);setSyncAlvos([]);setHistorico(null);setRevisao(false);setQuantidades({});setObservacoes({});setSegundas({});setFiltro("todos");escolherEndereco("");
   }
   function selecionarInventario(id){executar(async()=>{resetSelecao();setInventarioId(id);await carregar(id);});}
-  async function atualizarTudo(){await carregarLista();if(inventarioId){setPrevia(null);setHistorico(null);setQuantidades({});setObservacoes({});setSegundas({});await carregar(inventarioId);}}
+  async function atualizarTudo(){
+    if(rascunhoInventario&&!window.confirm("Descartar contagens e materiais adicionais ainda não salvos para atualizar o inventário?"))return;
+    await carregarLista();
+    if(inventarioId){setPrevia(null);setHistorico(null);setQuantidades({});setObservacoes({});setSegundas({});limparExtra();await carregar(inventarioId);}
+    setSyncPendente(false);
+  }
   function adicionarSelecao(ids){setSelecionados(p=>[...new Set([...p,...ids.map(String)])]);}
   function marcarArea(c,l){adicionarSelecao(enderecosOrdenados.filter(e=>corredor(e)===c&&(!l||ladoDe(e,l))).map(e=>e.id));}
   function criar(){executar(async()=>{
@@ -2519,6 +2738,8 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
         {permissoes.admin&&<><button type="button" disabled={!podeArquivar||ocupado} onClick={()=>abrirConfirmacao("arquivar")}>Excluir da lista (arquivar)</button><button type="button" disabled={ocupado} onClick={()=>setMostrarArquivados(v=>!v)}>{mostrarArquivados?"Ocultar":"Ver"} inventários arquivados ({arquivos.length})</button></>}
         <button type="button" disabled={ocupado} onClick={()=>executar(atualizarTudo)}>Atualizar lista e inventário</button>
       </div>
+      {avisoSync&&<p role="status" style={{color:"#f2ce83",fontSize:13}}>{avisoSync}</p>}
+      {syncPendente&&<p role="status" style={{color:"#f2ce83",fontSize:13}}>Atualização automática em espera. Seus rascunhos estão preservados. Salve as contagens ou encerre a revisão antes de atualizar.</p>}
       {mostrarArquivados&&permissoes.admin&&<div className="inventory-extra"><h3>Inventários arquivados — preservados no banco</h3>{!arquivos.length?<p>Nenhum inventário arquivado.</p>:arquivos.map(i=><div className="inventory-actions" key={i.id}><span><strong>{i.nome}</strong> · {i.arquivo?.motivo}</span><button type="button" disabled={ocupado} onClick={()=>abrirConfirmacao("restaurar",i)}>Restaurar</button></div>)}</div>}
       {ocupado&&<p role="status">Carregando / processando...</p>}{mensagem&&<p className="inventory-success" role="status">{mensagem}</p>}{erro&&<p className="inventory-error" role="alert">{erro}</p>}
       {inventarioId&&!dados&&!ocupado&&<p className="inventory-error">Dados não carregados. Atualize a lista e o inventário antes de operar.</p>}
@@ -2619,7 +2840,7 @@ function romaPdfPrint(titulo,subtitulo,secoes){
   const janela=window.open("","_blank");if(!janela){alert("Permita pop-ups para gerar o PDF pelo navegador.");return}janela.document.open();janela.document.write(html);janela.document.close();janela.focus();janela.setTimeout(()=>janela.print(),350);
 }
 
-function DashboardCompras() {
+function DashboardCompras({usuario}) {
   const [grupos,setGrupos]=useState([]);
   const [versao,setVersao]=useState(null);
   const [carregando,setCarregando]=useState(true);
@@ -2633,9 +2854,13 @@ function DashboardCompras() {
   const [ordenacao,setOrdenacao]=useState("ocorrencias");
   const [historicoAberto,setHistoricoAberto]=useState({});
   const [analiseAgrupamento,setAnaliseAgrupamento]=useState("fornecedor");
+  const [avisoSync,setAvisoSync]=useState("");
+  const leituraDashboard=useRef(false);
   useEffect(()=>{try {const salvo=window.localStorage.getItem("roma_wms_modo_recebimentos");if(["grafica","detalhada","analitica"].includes(salvo))setModo(salvo)}catch(_){}},[]);
   const mudarModo=v=>{setModo(v);try{window.localStorage.setItem("roma_wms_modo_recebimentos",v)}catch(_){}};
   async function atualizarDashboard(){
+    if(leituraDashboard.current)return false;
+    leituraDashboard.current=true;
     setCarregando(true);setErro("");
     try{
       if(!supabase)throw new Error("Conexão com Supabase não configurada.");
@@ -2643,10 +2868,12 @@ function DashboardCompras() {
       if(error)throw error;
       setVersao(data?.[0]||null);
       setGrupos(Array.isArray(data?.[0]?.conteudo?.grupos)?data[0].conteudo.grupos:[]);
-    }catch(e){setErro(e.message||"Falha ao carregar dados de recebimentos.")}
-    finally{setCarregando(false)}
+      return true;
+    }catch(e){setErro(e.message||"Falha ao carregar dados de recebimentos.");return false;}
+    finally{leituraDashboard.current=false;setCarregando(false)}
   }
-  useEffect(()=>{atualizarDashboard()},[]);
+  useEffect(()=>{atualizarDashboard()},[usuario]);
+  useRoma14cSincronizacao(usuario,"compras",null,()=>atualizarDashboard(),setAvisoSync);
   const todos=grupos.flatMap(g=>(g.itens||[]).map(it=>({...it,fornecedor:g.fornecedor||"Sem fornecedor",previsao:g.previsao||""})));
   const normalizar=v=>String(v||"").toLocaleLowerCase("pt-BR");
   const selecionados=todos.filter(it=>(!pesquisa||normalizar(it.fornecedor).includes(normalizar(pesquisa)))&&(!produtoBusca||normalizar(it.produto).includes(normalizar(produtoBusca))));
@@ -2746,6 +2973,7 @@ function DashboardCompras() {
   const BarraSimples=({nome,valor,limite,cor})=><div style={{display:"grid",gridTemplateColumns:"minmax(110px,185px) minmax(90px,1fr) 44px",gap:10,alignItems:"center",marginBottom:12,fontSize:13}}><span title={nome} style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{nome}</span><div style={{height:13,background:"#263d48",borderRadius:4,overflow:"hidden"}}><div style={{height:"100%",width:`${100*valor/Math.max(1,limite)}%`,background:cor,borderRadius:4}}/></div><strong style={{textAlign:"right"}}>{valor}</strong></div>;
   return <section className="minimal-panel" style={{overflow:"hidden"}}>
     <div className="minimal-panel-head"><div><h2>Dashboard de Recebimentos</h2><p>Indicadores somente para consulta · dados da última versão salva em Compras e Entregas.</p></div><button type="button" onClick={atualizarDashboard} disabled={carregando}>Atualizar</button></div>
+    {avisoSync&&<p role="status" style={{color:"#f2ce83",fontSize:13}}>{avisoSync}</p>}
     {erro&&<p role="alert" style={{color:"#f5aa9b"}}>Não foi possível consultar o Supabase: {erro}</p>}
     <p style={{color:"#a5c4ca",fontSize:12,marginBottom:14}}>{carregando?"Carregando indicadores...":versao?`Versão ${versao.versao} · salva em ${new Date(versao.criado_em).toLocaleString("pt-BR")}`:"Nenhuma programação salva ainda."}</p>
     <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}} role="group" aria-label="Modo de visualização do dashboard">{botaoModo("grafica","▥ Visão Gráfica")}{botaoModo("detalhada","☷ Visão Detalhada")}{botaoModo("analitica","▤ Relatório Analítico")}</div>
@@ -2815,7 +3043,7 @@ function DashboardCompras() {
   </section>;
 }
 
-function ComprasEntregas() {
+function ComprasEntregas({usuario}) {
   const [grupos,setGrupos]=useState([]);
   const [versoes,setVersoes]=useState([]);
   const [qtd,setQtd]=useState("3");
@@ -2832,20 +3060,36 @@ function ComprasEntregas() {
   const [dataInicioReceb,setDataInicioReceb]=useState("");
   const [dataFimReceb,setDataFimReceb]=useState("");
   const [versaoAtual,setVersaoAtual]=useState(0);
-  async function carregar(){
-    if(!supabase)return;
+  const [avisoSync,setAvisoSync]=useState("");
+  const [syncPendente,setSyncPendente]=useState(false);
+  const rascunhoCompras=useRef(false),revisaoRascunho=useRef(0),leituraCompras=useRef(false),gravacaoCompras=useRef(false);
+  async function carregar(automatico=false){
+    automatico=automatico===true;
+    if(!supabase||leituraCompras.current||(automatico&&(rascunhoCompras.current||gravacaoCompras.current)))return false;
+    leituraCompras.current=true;
+    const revisaoInicio=revisaoRascunho.current;
     setOcupado(true);
     try{
       const {data,error}=await supabase.from("roma_compras_versoes").select("versao,conteudo,criado_em,criado_por").order("versao",{ascending:false}).limit(100);
       if(error)throw error;
       const lista=data||[];
+      // Mesmo que a digitação comece durante a leitura automática, não sobrescreve.
+      if(automatico&&(rascunhoCompras.current||revisaoRascunho.current!==revisaoInicio)){
+        setSyncPendente(true);return false;
+      }
       setVersoes(lista);setVersaoAtual(lista[0]?.versao||0);
-      setGrupos(copiarCompras(lista[0]?.conteudo?.grupos||[]));setAlterado(false);
-    }catch(e){setMensagem("Não foi possível carregar as compras: "+e.message)}
-    finally{setOcupado(false)}
+      setGrupos(copiarCompras(lista[0]?.conteudo?.grupos||[]));rascunhoCompras.current=false;setAlterado(false);setSyncPendente(false);
+      return true;
+    }catch(e){setMensagem("Não foi possível carregar as compras: "+e.message);return false;}
+    finally{leituraCompras.current=false;setOcupado(false)}
   }
-  useEffect(()=>{carregar()},[]);
-  const atualizar=(fn)=>{setGrupos(prev=>fn(copiarCompras(prev)));setAlterado(true);setMensagem("")};
+  useEffect(()=>{carregar()},[usuario]);
+  useRoma14cSincronizacao(usuario,"compras",null,async()=>{
+    if(rascunhoCompras.current){setSyncPendente(true);return false;}
+    if(ocupado||gravacaoCompras.current||leituraCompras.current)return false;
+    return carregar(true);
+  },setAvisoSync);
+  const atualizar=(fn)=>{rascunhoCompras.current=true;revisaoRascunho.current++;setGrupos(prev=>fn(copiarCompras(prev)));setAlterado(true);setMensagem("")};
   const alterarGrupo=(id,chave,valor)=>atualizar(a=>a.map(g=>g.id===id?{...g,[chave]:valor}:g));
   const alterarItem=(gid,iid,chave,valor)=>atualizar(a=>a.map(g=>g.id===gid?{...g,itens:g.itens.map(it=>it.id===iid?{...it,[chave]:valor}:it)}:g));
   function adicionar(){
@@ -2879,24 +3123,27 @@ function ComprasEntregas() {
     setMensagem("Recebimento revertido nesta edição. Clique em Salvar alterações para registrar no histórico de versões.");
   }
   async function salvar(){
-    if(!supabase)return;
+    if(!supabase||gravacaoCompras.current||leituraCompras.current)return;
+    gravacaoCompras.current=true;
     setOcupado(true);setMensagem("");
     try{
       const {data,error}=await supabase.rpc("roma_compras_salvar",{p_conteudo:{grupos:grupos.map(g=>({...g,itens:g.itens.map(it=>it.status==="Recebido sem ocorrência"?{...it,recebidoEm:it.recebidoEm||new Date().toISOString()}:it)}))},p_versao_base:versaoAtual});
       if(error)throw error;
       await carregar();setMensagem(`Versão ${data} salva no Supabase.`);
     }catch(e){setMensagem("Erro ao salvar: "+e.message)}
-    finally{setOcupado(false)}
+    finally{gravacaoCompras.current=false;setOcupado(false)}
   }
   async function restaurar(v){
+    if(gravacaoCompras.current||leituraCompras.current)return;
     if(!window.confirm(`Restaurar a versão ${v.versao}? A restauração será salva como uma NOVA versão, sem apagar o histórico.`))return;
+    gravacaoCompras.current=true;
     setOcupado(true);setMensagem("");
     try{
       const {data,error}=await supabase.rpc("roma_compras_salvar",{p_conteudo:v.conteudo,p_versao_base:versaoAtual});
       if(error)throw error;
       await carregar();setMensagem(`Versão ${v.versao} restaurada como versão ${data}.`);
     }catch(e){setMensagem("Erro ao restaurar: "+e.message)}
-    finally{setOcupado(false)}
+    finally{gravacaoCompras.current=false;setOcupado(false)}
   }
   const input={width:"100%",minWidth:100,padding:"9px 8px",border:"1px solid #355463",borderRadius:4,background:"#142a36",color:"#e8f6f7",fontSize:13,boxSizing:"border-box"};
   const cell={padding:5,border:"1px solid #34505e",verticalAlign:"middle"};
@@ -2926,6 +3173,11 @@ function ComprasEntregas() {
   const totalRecebimentosFiltrados=visiveis.reduce((n,g)=>n+g.itens.length,0);
   return <section className="minimal-panel" style={{overflow:"hidden"}}>
     <div className="minimal-panel-head"><div><h2>Controle de compras e entregas</h2><p>Planilha por fornecedor · edição manual · salvamento com versões no Supabase.</p></div><button type="button" onClick={carregar} disabled={ocupado||alterado}>Atualizar</button></div>
+    {avisoSync&&<p role="status" style={{color:"#f2ce83",fontSize:13}}>{avisoSync}</p>}
+    {syncPendente&&alterado&&<div role="status" style={{color:"#f2ce83",fontSize:13,marginBottom:12}}>
+      Atualização automática em espera enquanto há alterações não salvas. A sua edição está preservada; o banco impede salvar por cima de uma versão mais recente.
+      <div style={{marginTop:6}}><button type="button" disabled={ocupado} style={btn} onClick={()=>{if(window.confirm("Descartar somente suas alterações ainda não salvas e carregar a versão atual do banco?"))carregar();}}>Descartar edição e atualizar</button></div>
+    </div>}
     <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap"}}>
       <button type="button" style={{...btn,background:subaba==="programacoes"?"#28786f":"#17343e"}} onClick={()=>setSubaba("programacoes")}>Programações ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status!=="Recebido sem ocorrência").length,0)})</button>
       <button type="button" style={{...btn,background:subaba==="recebimentos"?"#28786f":"#17343e"}} onClick={()=>setSubaba("recebimentos")}>Histórico de recebimentos ({grupos.reduce((n,g)=>n+g.itens.filter(it=>it.status==="Recebido sem ocorrência").length,0)})</button>
@@ -3386,6 +3638,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
 
 export default function Home() {
   const [sessao, setSessao] = useState(null);
+  const conexaoSync=useRoma14dCanal(sessao?.user?.id);
   const [masterEnderecos,setMasterEnderecos]=useState(false);
   const [preferenciasEndereco,setPreferenciasEndereco]=useState([]);
   const [modoEndereco,setModoEndereco]=useState("consulta");
@@ -3503,23 +3756,18 @@ export default function Home() {
     return()=>{alive=false};
   },[sessao?.user?.id,recarregar]);
 
-  // Atualiza as telas quando o banco publicar alterações. Se o Realtime não
-  // estiver habilitado nas tabelas, o botão Atualizar continua disponível.
-  useEffect(() => {
-    if (!sessao?.user?.id || !supabase) return;
-    const canal = supabase.channel("roma-wms-saldos-enderecos")
-      .on("postgres_changes", { event: "*", schema: "public", table: "saldos" }, () => setRecarregar(n => n + 1))
-      .on("postgres_changes", { event: "*", schema: "public", table: "enderecos" }, () => setRecarregar(n => n + 1))
-      .on("postgres_changes", { event:"*", schema:"public",table:"roma13_preferencias_endereco" },()=>setRecarregar(n=>n+1))
-      .on("postgres_changes", { event: "*", schema: "public", table: "vinculos_propostos" }, () => setRecarregar(n => n + 1))
-      .on("postgres_changes", { event: "*", schema: "public", table: "materiais" }, () => setRecarregar(n => n + 1))
-      .on("postgres_changes", { event: "*", schema: "public", table: "roma_classificacao_materiais" }, () => setRecarregar(n => n + 1))
-      .on("postgres_changes", { event: "*", schema: "public", table: "roma66_parametros_estoque" }, () => setRecarregar(n => n + 1))
-      .on("postgres_changes", { event: "*", schema: "public", table: "roma_grupos_materiais" }, () => setRecarregar(n => n + 1))
-      .on("postgres_changes", { event: "*", schema: "public", table: "roma12_referencias_sem_gaiola" }, () => setRecarregar(n => n + 1))
-      .subscribe();
-    return () => { supabase.removeChannel(canal); };
-  }, [sessao?.user?.id]);
+  const [avisoSyncEstoque,setAvisoSyncEstoque]=useState("");
+  useRoma14cSincronizacao(sessao?.user?.id,"estoque",null,()=>{
+    if(carregando||enviandoMov||bloqueioEnvioMov.current||salvandoParametro||editandoParametro)return false;
+    if(confirmarMov){
+      // A confirmação nunca deve usar um destino recalculado em segundo plano.
+      // Mantém material, quantidade, observação e eventual ID de tentativa.
+      setConfirmarMov(false);
+      setErroMov("Dados atualizados. Confira novamente a origem, o destino e a quantidade antes de confirmar.");
+    }
+    setRecarregar(n=>n+1);
+    return true;
+  },setAvisoSyncEstoque,()=>!carregando&&avisos.length>0);
 
   async function entrar(event) {
     event.preventDefault();
@@ -4148,10 +4396,11 @@ export default function Home() {
             <div className="emerald-content">
               <div className="minimal-top">
                 <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",materiais:"Materiais",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário",compras:"Compras e Entregas",dashboard_compras:"Dashboard de Recebimentos",inteligencia:"Inteligência de estoque"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
-                <div className="minimal-tools"><span className="minimal-connected">● Conectado</span><button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
+                <div className="minimal-tools"><span className="minimal-connected" role="status" title={conexaoSync==="tempo-real"?"Canal privado conectado; verificação de reserva a cada 15 segundos.":"Verificação automática a cada 15 segundos; o site continua funcionando mesmo sem o canal em tempo real."}>● {conexaoSync==="tempo-real"?"Tempo real conectado":"Atualização automática"}</span><button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
               </div>
-              {aba === "compras" && <ComprasEntregas />}
-              {aba === "dashboard_compras" && <DashboardCompras />}
+              {avisoSyncEstoque&&<p role="status" className="minimal-hint" style={{color:"#f2ce83",margin:"0 0 10px"}}>{avisoSyncEstoque}</p>}
+              {aba === "compras" && <ComprasEntregas usuario={sessao?.user?.id} />}
+              {aba === "dashboard_compras" && <DashboardCompras usuario={sessao?.user?.id} />}
               {aba === "inteligencia" && <InteligenciaEstoque sessao={sessao} recarregar={recarregar} />}
               {aba === "painel" && <div className="minimal-home">
                 <div className="minimal-cards">
