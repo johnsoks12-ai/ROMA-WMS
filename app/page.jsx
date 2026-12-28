@@ -2432,9 +2432,8 @@ function InteligenciaEstoque({ sessao, recarregar }) {
         </div>
         <p style={{color:"#9fb8c4",fontSize:12}}>{fmt(filtrados.length,0)} materiais encontrados.</p>
         {visiveis.map(m=><article key={m.material_id} style={cardStyle}>
-          <strong>{m.codigo}</strong>
+          <strong>Família: {m.familia||"Sem família"} · {unidadeNome(m.unidade)}</strong>
           <p style={{margin:"12px 0"}}>{m.descricao}{m.variante?" — "+m.variante:""}</p>
-          <p style={{color:"#a6e9ff",fontSize:14}}>Família: {m.familia||"Sem família"} · {unidadeNome(m.unidade)}</p>
           <p style={{color:"#86efac",fontWeight:700,margin:"10px 0"}}>Saldo oficial: {valor(m.saldo_total,m.unidade)}</p>
           {Number(m.saldo_virtual)>0&&<p style={{color:"#f2ce83",fontSize:13,margin:"6px 0 10px"}}>Sem endereço físico: {valor(m.saldo_virtual,m.unidade)}</p>}
           {!m.unidade&&<p style={{color:"#f2ce83",fontSize:13,margin:"6px 0 10px"}}>Revisar unidade</p>}
