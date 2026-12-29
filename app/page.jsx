@@ -3894,18 +3894,23 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
   </section>;
 }
 
-// Combo 17-C: identificação visual, sem conceder permissões no navegador.
-async function roma17cPerfilVisual(cliente, usuarioId, respostaMaster) {
-  if (respostaMaster?.error || typeof respostaMaster?.data !== "boolean") return "indisponivel";
-  if (respostaMaster.data === true) return "master";
+// Combo 17-D: separa a propriedade MASTER da autonomia operacional.
+async function roma17cPerfilVisual(cliente, usuarioId, respostaOperacional) {
+  if (respostaOperacional?.error || typeof respostaOperacional?.data !== "boolean") return "indisponivel";
   try {
+    // Proprietário e delegado podem gerenciar endereços, mas somente
+    // o proprietário real recebe o selo MASTER.
+    const { data: dono, error: erroDono } = await cliente.rpc("roma17d_eh_master");
+    if (erroDono || typeof dono !== "boolean") return "indisponivel";
+    if (dono === true) return "master";
     const { data: perfil, error } = await cliente
       .from("perfis")
       .select("nome,papel,ativo")
       .eq("id", usuarioId)
       .maybeSingle();
     if (error || perfil?.ativo !== true) return "indisponivel";
-    if (perfil.papel === "consulta" && perfil.nome === "Consulta ROMA WMS") return "temporario";
+    if (["consulta","administrador"].includes(perfil.papel) &&
+        perfil.nome === "Consulta ROMA WMS") return "temporario";
     return "outro";
   } catch {
     return "indisponivel";
@@ -4909,7 +4914,7 @@ export default function Home() {
             <div className="emerald-content">
               <div className="minimal-top">
                 <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário",compras:"Compras e Entregas",dashboard_compras:"Dashboard de Recebimentos",inteligencia:"Inteligência de estoque"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
-                <div className="minimal-tools"><span className="minimal-connected" role="status" title={conexaoSync==="tempo-real"?"Canal privado conectado; verificação de reserva a cada 15 segundos.":"Verificação automática a cada 15 segundos; o site continua funcionando mesmo sem o canal em tempo real."}>● {conexaoSync==="tempo-real"?"Tempo real conectado":"Atualização automática"}</span>{rotuloPerfilVisual&&<span className="minimal-profile" data-perfil={perfilVisualAtual} role="status" title={perfilVisualAtual==="master"?"Acesso MASTER confirmado":perfilVisualAtual==="temporario"?"Conta temporária de consulta confirmada pelo Supabase":rotuloPerfilVisual}>{rotuloPerfilVisual}</span>}<button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
+                <div className="minimal-tools"><span className="minimal-connected" role="status" title={conexaoSync==="tempo-real"?"Canal privado conectado; verificação de reserva a cada 15 segundos.":"Verificação automática a cada 15 segundos; o site continua funcionando mesmo sem o canal em tempo real."}>● {conexaoSync==="tempo-real"?"Tempo real conectado":"Atualização automática"}</span>{rotuloPerfilVisual&&<span className="minimal-profile" data-perfil={perfilVisualAtual} role="status" title={perfilVisualAtual==="master"?"Acesso MASTER confirmado":perfilVisualAtual==="temporario"?"Conta temporária de apresentação confirmada pelo Supabase":rotuloPerfilVisual}>{rotuloPerfilVisual}</span>}<button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
               </div>
               {avisoSyncEstoque&&<p role="status" className="minimal-hint" style={{color:"#f2ce83",margin:"0 0 10px"}}>{avisoSyncEstoque}</p>}
               {aba === "compras" && <ComprasEntregas usuario={sessao?.user?.id} />}
