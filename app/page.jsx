@@ -1735,8 +1735,8 @@ module.exports = QRCode;
 /* ROMA WMS 12 — mapa operacional, consulta sem gravacoes. */
 const ROMA_MAP_SETORES = [
   {id:"A01",nome:"Corredor dos Uruguais",piso:"terreo",cor:"#65a8e6"},
-  {id:"A03",nome:"Pós-mezanino",piso:"terreo",cor:"#70c5a1"},
-  {id:"A04",nome:"Espumas, malhas, colas e jumbos",piso:"terreo",cor:"#e5b66a"},
+  {id:"A03",nome:"Corredor dos Couros",piso:"terreo",cor:"#70c5a1"},
+  {id:"A04",nome:"Área das Espumas e Jumbos",piso:"terreo",cor:"#e5b66a"},
   {id:"A02",nome:"Mezanino",piso:"mezanino",cor:"#ba9ae9"},
   {id:"OUTROS",nome:"Outros endereços físicos",piso:"outros",cor:"#a5b4c2"}
 ];
@@ -1805,6 +1805,56 @@ function romaMapaSetor(e) {
   const codigo=String(e?.codigo||"").toUpperCase(), area=String(e?.area||"").toUpperCase();
   return ROMA_MAP_SETORES.slice(0,4).find(s=>new RegExp("^"+s.id+"(?:[-_ ]|$)").test(codigo))?.id
     ||ROMA_MAP_SETORES.slice(0,4).find(s=>new RegExp("^"+s.id+"(?:[-_ ]|$)").test(area))?.id||"OUTROS";
+}
+// 16-E: nomes operacionais aprovados; uso exclusivamente visual.
+function romaNomeArea(codigo) {
+  return ROMA_MAP_SETORES.slice(0,4).find(s=>s.id===String(codigo||"").toUpperCase())?.nome||String(codigo||"");
+}
+function romaRotuloArea(codigo) {
+  const nome=romaNomeArea(codigo);
+  return nome&&nome!==codigo?codigo+" — "+nome:nome;
+}
+function romaDescricaoEndereco(e) {
+  if(!e)return "descrição indisponível";
+  const original=String(e.descricao||"").trim();
+  if(romaMapaVirtual(e))return original||"Saldo virtual";
+  const setor=romaMapaSetor(e);
+  if(setor==="OUTROS")return original||"descrição indisponível";
+  const nome=romaNomeArea(setor);
+  if(!original)return nome+" — descrição da posição indisponível";
+  let desc=original;
+  if(setor==="A01"){
+    desc=desc.replace(/^corredor\s+0?1\b/i,nome);
+  }
+  if(setor==="A03")desc=desc.replace(/^p[oó]s[- ]mezanino\b/i,nome);
+  if(setor==="A04")desc=desc.replace(/\bparedao\b/gi,x=>x[0]==="P"?"Paredão":"paredão");
+  desc=desc.replace(new RegExp("^"+setor+"\\s*[,·:—-]\\s*","i"),nome+", ");
+  const normal=romaMapaNormalizar(desc);
+  if(normal.includes(romaMapaNormalizar(nome))||(setor==="A02"&&/\bmezanino\b/.test(normal)))return desc;
+  return nome+", "+desc.replace(/^(Lado|Paredão|Fundo|Final|Início|Nível|Área)\b/i,x=>x.toLocaleLowerCase("pt-BR"));
+}
+function romaTextoBuscaEndereco(e) {
+  return [e?.codigo,e?.area,e?.descricao,romaDescricaoEndereco(e)].filter(Boolean).join(" ");
+}
+function romaReferenciaExibicao(ref) {
+  // Referência textual já informada: não acrescenta número ou lado desconhecido.
+  return String(ref||"").replace(/^corredor\s+0?1\b/i,romaNomeArea("A01"));
+}
+function romaStatusVinculoConsulta(v) {
+  return v.situacao==="confirmado"?"Confirmado":romaReferenciaGrupo(v)?"Grupo de armazenamento informado · Gaiola exata a conferir":v.situacao==="pendente_conferencia"?"Pendente de conferência":v.situacao;
+}
+function RomaLinhaEnderecoConsulta({endereco,codigo,links=[],quantidadeTexto="",temSaldo=false,detalhe="",divergente=false,saldoConhecido=true,negativo=false}) {
+  const virtual=Boolean(endereco&&romaMapaVirtual(endereco));
+  const status=[...new Set(links.map(romaStatusVinculoConsulta))].filter(Boolean);
+  const rotulo=virtual?"Saldo virtual":links.length?"Endereço vinculado":temSaldo?"Saldo registrado em":"Endereço";
+  const semSaldo=!saldoConhecido?"Saldo local não identificado":virtual?"Sem saldo virtual registrado":"Sem saldo local registrado";
+  return <div className="roma-linha-endereco-consulta">
+    {rotulo}: {endereco?.codigo||codigo||"Não identificado"}{endereco?.ativo===false?" (inativo)":""} ({romaDescricaoEndereco(endereco)}){detalhe}
+    {virtual?" — Não é endereço físico"+(status.length?" · Vínculo: "+status.join(" / "):""):status.length?" — "+status.join(" / "):endereco?.confirmado===true?" — Endereço confirmado":""}
+    {!virtual&&endereco?.confirmado===false&&<span style={{color:"#fcd34d"}}> · Endereço pendente</span>}
+    <span style={{color:negativo?"#fca5a5":temSaldo&&endereco?.ativo!==false&&!virtual?"#86efac":virtual||endereco?.ativo===false?"#fcd34d":"#a7cbd8"}}> · {temSaldo?((virtual?"Saldo a distribuir: ":"Saldo local: ")+quantidadeTexto):semSaldo}</span>
+    {divergente&&<span style={{display:"block",color:"#fcd34d"}}>Saldo em endereço diferente da referência</span>}
+  </div>;
 }
 function romaMapaLado(e) {
   const partes=String(e.codigo||"").toUpperCase().split(/[-_ ]+/);
@@ -1944,7 +1994,7 @@ function romaMapaBusca(modelo,termo) {
     const links=p.itens.filter(i=>ids.has(i.id)&&i.quantidade<=0&&["confirmado","grupo"].includes(i.vinculo));
     if(positivos.length)porPosicao.set(p.id,{classe:"saldo",itens:positivos.length});
     else if(links.length)porPosicao.set(p.id,{classe:"vinculo",itens:links.length});
-    else if(romaMapaCorresponde(String(p.e.codigo),termo)||(!ids.size&&romaMapaCorresponde([p.e.descricao,p.e.area].join(" "),termo)))
+    else if(romaMapaCorresponde(String(p.e.codigo),termo)||(!ids.size&&romaMapaCorresponde(romaTextoBuscaEndereco(p.e),termo)))
       porPosicao.set(p.id,{classe:"endereco",itens:0});
   }
   return {ativo,ids,porPosicao};
@@ -2114,7 +2164,7 @@ function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[]
       const cards=lista.map(p=>{
         const l=romaMapaLink(baseQR,p.e.codigo);
         const img=romaMapaDesenharQR(document.createElement("canvas"),l,"").toDataURL("image/png");
-        return '<article><h2>'+romaMapaHtml(p.e.codigo)+'</h2><img src="'+img+'" alt="QR Code"><p>'+romaMapaHtml(p.e.descricao||nomeSetor(p.setor))+'</p><small>ROMA WMS</small></article>';
+        return '<article><h2>'+romaMapaHtml(p.e.codigo)+'</h2><img src="'+img+'" alt="QR Code"><p>'+romaMapaHtml(romaDescricaoEndereco(p.e))+'</p><small>ROMA WMS</small></article>';
       }).join("");
       const html='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Etiquetas ROMA WMS</title><style>@page{margin:8mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;margin:8mm;color:#111}main{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm}article{break-inside:avoid;border:1px solid #888;border-radius:3mm;text-align:center;padding:2mm;min-height:48mm}h2{font-size:14pt;margin:0}img{display:block;width:34mm;height:34mm;object-fit:contain;margin:auto}p{font-size:9pt;margin:0 0 1mm}small{font-size:8pt}@media print{header{display:none}body{margin:0}}</style><header><h1>Etiquetas ROMA WMS</h1><p>Imprima em escala 100%, sem cortar a margem branca do QR Code.</p></header><main>'+cards+'</main></html>';
       romaMapaDownload("ROMA_WMS_Etiquetas_"+lista.length+"_enderecos.html",new Blob([html],{type:"text/html;charset=utf-8"}));
@@ -2132,9 +2182,9 @@ function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[]
     const st=situacao(p),s=ROMA_MAP_SETORES.find(x=>x.id===p.setor),pr=invMap.get(p.id),hit=pesquisa.porPosicao.get(p.id);
     const cor=st==="local"?s.cor:ROMA_MAP_SITUACOES[st]?.cor;
     const visualStatus=st==="local"?(dadosOk?(p.positivos.length?fmt(p.positivos.length)+" materiais com saldo":p.itens.some(i=>["confirmado","grupo"].includes(i.vinculo))?fmt(p.itens.filter(i=>["confirmado","grupo"].includes(i.vinculo)).length)+" referências · sem saldo local":"Sem saldo registrado"):"Dados indisponíveis"):ROMA_MAP_SITUACOES[st]?.nome;
-    return <button key={p.id} type="button" className={"roma-map-pos"+(p.id===selecionado?" selected":"")+(pesquisa.ativo&&!hit?" dim":"")+(hit?" match":"")} style={{"--pos-color":cor}} aria-label={p.e.codigo+" "+(p.e.descricao||"")+", "+visualStatus+(hit?", resultado da busca":"")} aria-pressed={p.id===selecionado} onClick={()=>selecionar(p)}>
+    return <button key={p.id} type="button" className={"roma-map-pos"+(p.id===selecionado?" selected":"")+(pesquisa.ativo&&!hit?" dim":"")+(hit?" match":"")} style={{"--pos-color":cor}} aria-label={p.e.codigo+" "+romaDescricaoEndereco(p.e)+", "+visualStatus+(hit?", resultado da busca":"")} aria-pressed={p.id===selecionado} onClick={()=>selecionar(p)}>
       <strong>{p.e.codigo}</strong>
-      <span className="roma-map-desc">{p.e.descricao||nomeSetor(p.setor)}</span>
+      <span className="roma-map-desc">{romaDescricaoEndereco(p.e)}</span>
       <small className="roma-map-status">{visualStatus}</small>
       {dadosOk&&p.itens.some(i=>i.divergente)&&<small style={{color:"#fcd34d"}}>Saldo em endereço diferente da referência</small>}
       {modo==="inventario"&&pr&&invOk&&<small>{pr.contados}/{pr.itens} itens</small>}
@@ -2245,7 +2295,7 @@ function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[]
           <p className="minimal-hint">{saldoBusca} endereço(s) com saldo registrado · {vinculoBusca} com vínculo sem saldo local · {pesquisa.porPosicao.size} posição(ões) destacada(s). Resultados podem estar em outros setores ou pisos.</p>
           {!!refBusca.length&&<details open><summary>{refBusca.length} material(is) com localização conhecida — saldo local a consultar</summary><div style={{display:"grid",gap:8,marginTop:8}}>{refBusca.slice(0,20).map(x=><div key={x.id} style={{fontSize:12}}>
             <RomaCabecalhoMaterial titulo={cabecalhoMaterial(x.material)} nome={nomeCompletoMaterial(x.material)} compacto/>
-            <div style={{color:"#86efac"}}>{x.vinculados.length>0&&<>Endereço de referência: {x.vinculados.map(v=>v.codigo_endereco).join(" / ")}. </>}{x.referenciasGrupo.length>0&&<>Grupo de armazenamento: {x.referenciasGrupo.map(v=>v.codigo_endereco).join(" / ")}. </>}{x.referenciaSemGaiola&&<>Localização informada: {x.referenciaSemGaiola.referencia}. </>}{!x.vinculados.length&&!x.referenciasGrupo.length&&!x.referenciaSemGaiola&&"Localização registrada."}</div>
+            <div style={{color:"#86efac"}}>{x.vinculados.length>0&&<>Endereço de referência: {x.vinculados.map(v=>v.codigo_endereco).join(" / ")}. </>}{x.referenciasGrupo.length>0&&<>Grupo de armazenamento: {x.referenciasGrupo.map(v=>v.codigo_endereco).join(" / ")}. </>}{x.referenciaSemGaiola&&<>Localização informada: {romaReferenciaExibicao(x.referenciaSemGaiola.referencia)}. </>}{!x.vinculados.length&&!x.referenciasGrupo.length&&!x.referenciaSemGaiola&&"Localização registrada."}</div>
             <div style={{color:"#fcd34d"}}>{x.virtuais.length?"Saldo ainda não distribuído por endereço: "+qtd(x.virtuais.reduce((n,l)=>n+l.quantidade,0),x.id):!x.fisicos.length?"Sem saldo físico registrado nesta referência.":"Consultar saldo nas posições destacadas."}</div>
           </div>)}{refBusca.length>20&&<small>Refine a busca para ver os demais resultados.</small>}</div></details>}
           {!!semLocalBusca.length&&<details open><summary>{semLocalBusca.length} material(is) sem localização recuperada</summary><div style={{display:"grid",gap:5,marginTop:8}}>{semLocalBusca.slice(0,20).map(x=><small key={x.id}>{nomeCompletoMaterial(x.material)} · {x.virtuais.length?"Saldo ainda sem localização confirmada: "+qtd(x.virtuais.reduce((n,l)=>n+l.quantidade,0),x.id):"Sem localização confirmada"}</small>)}{semLocalBusca.length>20&&<small>Refine a busca para ver os demais resultados.</small>}</div></details>}
@@ -2259,7 +2309,7 @@ function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[]
       </>}
     </div>
     {visual==="interativo"&&pSelecionado&&<div className="minimal-panel roma-map-details" ref={detalheRef}>
-      <div className="minimal-panel-head"><div><h2>{pSelecionado.e.codigo} — {pSelecionado.e.descricao||nomeSetor(pSelecionado.setor)}</h2><p className="minimal-hint">{nomeSetor(pSelecionado.setor)} · {pSelecionado.e.confirmado?"Endereço confirmado":"Endereço pendente de conferência"} · {pSelecionado.e.ativo===false?"Inativo":"Ativo"}</p></div>{botao("Ver endereçamento",()=>onEndereco(pSelecionado.e.codigo))}</div>
+      <div className="minimal-panel-head"><div><h2>{pSelecionado.e.codigo} — {romaDescricaoEndereco(pSelecionado.e)}</h2><p className="minimal-hint">{nomeSetor(pSelecionado.setor)} · {pSelecionado.e.confirmado?"Endereço confirmado":"Endereço pendente de conferência"} · {pSelecionado.e.ativo===false?"Inativo":"Ativo"}</p></div>{botao("Ver endereçamento",()=>onEndereco(pSelecionado.e.codigo))}</div>
       <div className="roma-map-row" style={{margin:"10px 0"}}>{badge(dadosOk?pSelecionado.situacao:"indisponivel")}{modo==="inventario"&&badge(romaMapaInventario(progresso,invOk,inv.selecionado))}{progresso&&invOk&&modo==="inventario"&&<small>{progresso.contados}/{progresso.itens} itens contados</small>}</div>
       <div className="roma-map-row" style={{margin:"12px 0"}}>{botao("Materiais e saldos",()=>setDetalheTab("estoque"),detalheTab==="estoque")}{botao("Histórico de movimentações",()=>{setDetalheTab("movimentacoes");setHistPagina(0);},detalheTab==="movimentacoes")}{botao("QR Code e etiquetas",()=>{setDetalheTab("qr");setAvisoQR("");},detalheTab==="qr")}</div>
       {detalheTab==="estoque"&&<>
@@ -2786,7 +2836,7 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
         <div className="inventory-actions"><button type="button" disabled={ocupado} onClick={()=>setModalidade("completo")} aria-pressed={modalidade==="completo"}>Inventário completo {modalidade==="completo"?"✓":""}</button><button type="button" disabled={ocupado} onClick={()=>setModalidade("parcial")} aria-pressed={modalidade==="parcial"}>Inventário parcial {modalidade==="parcial"?"✓":""}</button></div>
         {modalidade==="parcial"?<>
           <div className="inventory-actions"><select value={selecaoTipo} disabled={ocupado} onChange={e=>setSelecaoTipo(e.target.value)}><option value="enderecos">Endereços individuais</option><option value="areas">Área inteira</option><option value="corredores">Corredor inteiro</option><option value="lados">Lado de um corredor</option></select><button type="button" disabled={ocupado} onClick={()=>setSelecionados([])}>Limpar seleção</button></div>
-          {selecaoTipo==="enderecos"?<><input placeholder="Buscar endereço, descrição ou área" value={buscaArea} onChange={e=>setBuscaArea(e.target.value)}/><div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{enderecosOrdenados.filter(e=>corresponde(`${e.codigo} ${e.descricao||""} ${e.area||""}`,buscaArea)).map(e=><label key={e.id} className="inventory-inline"><input type="checkbox" disabled={ocupado} checked={selecionados.includes(String(e.id))} onChange={ev=>setSelecionados(p=>ev.target.checked?[...new Set([...p,String(e.id)])]:p.filter(x=>x!==String(e.id)))}/>{e.codigo} — {e.descricao||e.area||"Endereço"}</label>)}</div></>:selecaoTipo==="areas"?<div className="inventory-actions">{[...new Set(enderecosOrdenados.map(e=>e.area))].sort().map(a=><button key={a} type="button" disabled={ocupado} onClick={()=>adicionarSelecao(enderecosOrdenados.filter(e=>e.area===a).map(e=>e.id))}>+ {a}</button>)}</div>:<div style={{display:"grid",gap:8}}>{corredores.map(c=><div key={c} className="inventory-actions"><strong>{c}</strong>{selecaoTipo==="corredores"?<button type="button" disabled={ocupado} onClick={()=>marcarArea(c,null)}>Adicionar corredor</button>:<>{["E","D"].map(l=><button key={l} type="button" disabled={ocupado||!enderecosOrdenados.some(e=>corredor(e)===c&&ladoDe(e,l))} onClick={()=>marcarArea(c,l)}>+ Lado {l}</button>)}</>}</div>)}</div>}
+          {selecaoTipo==="enderecos"?<><input placeholder="Buscar endereço, descrição ou área" value={buscaArea} onChange={e=>setBuscaArea(e.target.value)}/><div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{enderecosOrdenados.filter(e=>corresponde(romaTextoBuscaEndereco(e),buscaArea)).map(e=><label key={e.id} className="inventory-inline"><input type="checkbox" disabled={ocupado} checked={selecionados.includes(String(e.id))} onChange={ev=>setSelecionados(p=>ev.target.checked?[...new Set([...p,String(e.id)])]:p.filter(x=>x!==String(e.id)))}/>{e.codigo} — {romaDescricaoEndereco(e)}</label>)}</div></>:selecaoTipo==="areas"?<div className="inventory-actions">{[...new Set(enderecosOrdenados.map(e=>e.area))].sort().map(a=><button key={a} type="button" disabled={ocupado} onClick={()=>adicionarSelecao(enderecosOrdenados.filter(e=>e.area===a).map(e=>e.id))}>+ {romaRotuloArea(a)}</button>)}</div>:<div style={{display:"grid",gap:8}}>{corredores.map(c=><div key={c} className="inventory-actions"><strong>{romaRotuloArea(c)}</strong>{selecaoTipo==="corredores"?<button type="button" disabled={ocupado} onClick={()=>marcarArea(c,null)}>Adicionar corredor</button>:<>{["E","D"].map(l=><button key={l} type="button" disabled={ocupado||!enderecosOrdenados.some(e=>corredor(e)===c&&ladoDe(e,l))} onClick={()=>marcarArea(c,l)}>+ Lado {l}</button>)}</>}</div>)}</div>}
           <p><strong>{selecionados.length} endereço(s) selecionado(s)</strong></p>
           {selecionados.length>0&&<div className="inventory-actions" style={{maxHeight:150,overflowY:"auto"}}>{selecionados.map(id=><button type="button" key={id} disabled={ocupado} onClick={()=>setSelecionados(p=>p.filter(x=>x!==id))}>{localNome(id)} ×</button>)}</div>}
         </>:<p>Todos os {enderecosOrdenados.length} endereços físicos ativos serão incluídos pelo banco.</p>}
@@ -2807,9 +2857,9 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
       <div className="minimal-cards inventory-metrics"><div><small>Endereços concluídos</small><strong>{concluidos.length}/{escopoEnderecos.length}</strong></div><div><small>Materiais contados</small><strong>{linhas.filter(x=>x.quantidade_contada!=null).length}/{linhas.length}</strong></div><div><small>Divergências</small><strong>{diferencas.length}</strong></div><div><small>Endereços sincronizados</small><strong>{sincronizados.length}/{escopoEnderecos.length}</strong></div></div>
       <div className="minimal-panel"><div className="minimal-panel-head"><div><h2>Contagem física</h2><p>{ativo?.nome} · {dados.planejamento?.modalidade||"Histórico"}</p></div><label className="inventory-inline"><input type="checkbox" checked={cego} onChange={e=>setCego(e.target.checked)}/> Contagem cega</label></div>
         <label>Filtrar endereços</label><select value={filtro} disabled={ocupado} onChange={e=>setFiltro(e.target.value)}><option value="todos">Todos</option><option value="pendente">Pendentes</option><option value="andamento">Em andamento</option><option value="concluido">Concluídos</option><option value="sincronizado">Sincronizados</option></select>
-        <label>Endereço / gaiola / posição</label><select value={enderecoId} disabled={ocupado} onChange={e=>escolherEndereco(e.target.value)}><option value="">Selecione o endereço</option>{enderecoVisivel.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao||e.area||""} ({statusNome(status(e.id))})</option>)}</select>
+        <label>Endereço / gaiola / posição</label><select value={enderecoId} disabled={ocupado} onChange={e=>escolherEndereco(e.target.value)}><option value="">Selecione o endereço</option>{enderecoVisivel.map(e=><option key={e.id} value={e.id}>{e.codigo} — {romaDescricaoEndereco(e)} ({statusNome(status(e.id))})</option>)}</select>
         {local&&<>
-          <p className="inventory-subtitle"><strong>{local.codigo}</strong> · {local.descricao||""} · {statusNome(enderecoEstado)}</p>
+          <p className="inventory-subtitle"><strong>{local.codigo}</strong> · {romaDescricaoEndereco(local)} · {statusNome(enderecoEstado)}</p>
           {!itens.length&&<p>Não há materiais previstos neste endereço. Confira o local antes de concluir.</p>}
           {itens.length>0&&<input placeholder="Buscar material neste endereço" value={buscaItem} onChange={e=>setBuscaItem(e.target.value)}/>}
           {itens.filter(x=>corresponde(textoBuscaMaterial(x.material_id),buscaItem)).map(item=><div className="inventory-item" key={item.id}><RomaCabecalhoMaterial titulo={cabecalhoMaterial(mapaMateriais.get(String(item.material_id)))} nome={nomeMaterial(item.material_id)} compacto/>{item.tipo==="extra"&&<small>Material adicional</small>}{!cego&&<small>Saldo na abertura: {item.quantidade_snapshot}</small>}
@@ -2832,9 +2882,9 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
       <div className="minimal-panel"><div className="minimal-panel-head"><h2>Finalização por etapas</h2></div><p>Selecione endereços concluídos e ainda não sincronizados.</p>
         <div className="inventory-actions"><button type="button" disabled={!aberto||ocupado||!aptos.length} onClick={()=>{setPrevia(null);setSyncAlvos(aptos.map(e=>String(e.id)));}}>Selecionar todos concluídos</button><button type="button" disabled={ocupado} onClick={()=>{setSyncAlvos([]);setPrevia(null);}}>Limpar seleção</button></div>
         {aptos.length>0&&<>
-          <div className="inventory-actions">{[...new Set(aptos.map(e=>e.area).filter(Boolean))].sort().map(a=><button key={a} type="button" disabled={ocupado||!aberto} onClick={()=>{setPrevia(null);setSyncAlvos(p=>[...new Set([...p,...aptos.filter(e=>e.area===a).map(e=>String(e.id))])]);}}>+ Área {a}</button>)}</div>
-          <div className="inventory-actions">{[...new Set(aptos.map(corredor))].filter(Boolean).sort().map(c=><span key={c} className="inventory-actions">{["E","D"].filter(l=>aptos.some(e=>corredor(e)===c&&ladoDe(e,l))).map(l=><button key={l} disabled={ocupado||!aberto} type="button" onClick={()=>{setPrevia(null);setSyncAlvos(p=>[...new Set([...p,...aptos.filter(e=>corredor(e)===c&&ladoDe(e,l)).map(e=>String(e.id))])]);}}>+ {c} lado {l}</button>)}</span>)}</div>
-          <div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{aptos.map(e=><label key={e.id} className="inventory-inline"><input type="checkbox" disabled={ocupado||!aberto} checked={syncAlvos.includes(String(e.id))} onChange={ev=>{setPrevia(null);setSyncAlvos(p=>ev.target.checked?[...new Set([...p,String(e.id)])]:p.filter(id=>id!==String(e.id)));}}/>{e.codigo} — {e.descricao||e.area||""}</label>)}</div>
+          <div className="inventory-actions">{[...new Set(aptos.map(e=>e.area).filter(Boolean))].sort().map(a=><button key={a} type="button" disabled={ocupado||!aberto} onClick={()=>{setPrevia(null);setSyncAlvos(p=>[...new Set([...p,...aptos.filter(e=>e.area===a).map(e=>String(e.id))])]);}}>+ {romaRotuloArea(a)}</button>)}</div>
+          <div className="inventory-actions">{[...new Set(aptos.map(corredor))].filter(Boolean).sort().map(c=><span key={c} className="inventory-actions">{["E","D"].filter(l=>aptos.some(e=>corredor(e)===c&&ladoDe(e,l))).map(l=><button key={l} disabled={ocupado||!aberto} type="button" onClick={()=>{setPrevia(null);setSyncAlvos(p=>[...new Set([...p,...aptos.filter(e=>corredor(e)===c&&ladoDe(e,l)).map(e=>String(e.id))])]);}}>+ {romaRotuloArea(c)} lado {l}</button>)}</span>)}</div>
+          <div style={{maxHeight:220,overflowY:"auto",display:"grid",gap:6}}>{aptos.map(e=><label key={e.id} className="inventory-inline"><input type="checkbox" disabled={ocupado||!aberto} checked={syncAlvos.includes(String(e.id))} onChange={ev=>{setPrevia(null);setSyncAlvos(p=>ev.target.checked?[...new Set([...p,String(e.id)])]:p.filter(id=>id!==String(e.id)));}}/>{e.codigo} — {romaDescricaoEndereco(e)}</label>)}</div>
         </>}
         <div className="inventory-actions"><button type="button" disabled={!aberto||ocupado||!syncAlvos.length||syncAlvos.some(id=>status(id)!=="concluido")} onClick={()=>revisarAlvos(syncAlvos)}>Gerar prévia ({syncAlvos.length})</button></div>
         {previa&&<div className="inventory-extra"><h3>Prévia de sincronização — {previa.alvos.length} endereço(s)</h3><p>{previa.alvos.map(localNome).join(", ")}</p><p className={previa.apto?"inventory-success":"inventory-error"}>{previa.apto?"Prévia aprovada pelo banco. Nenhum saldo foi alterado ainda.":"Sincronização bloqueada pelo banco."}</p>{(previa.motivos||[]).map((m,i)=><p key={i} className="inventory-error">{m}</p>)}
@@ -3458,7 +3508,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
     if(status==="inativos"&&e.ativo!==false)return false;
     if(status==="vazios"&&(e.ativo===false||ocupada(e)))return false;
     if(!busca.trim())return true;
-    if(romaMapaCorresponde(e.codigo+" "+e.area+" "+e.descricao,busca))return true;
+    if(romaMapaCorresponde(romaTextoBuscaEndereco(e),busca))return true;
     return ativosNaPos(e).some(v=>{const m=byCode.get(v.codigo_material);return m&&correspondeMaterial(m,busca);})||
       saldos.some(s=>String(s.endereco_id)===String(e.id)&&Number(s.quantidade)>0&&byId.get(String(s.material_id))&&correspondeMaterial(byId.get(String(s.material_id)),busca));
   });
@@ -3470,7 +3520,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
   const candidatos=ativos.filter(m=>!consulta.trim()||correspondeMaterial(m,consulta));
   const destinosElegiveis=transferencia?todos.filter(e=>e.ativo!==false&&String(e.id)!==String(atual?.id)):[];
   const areasDestino=[...new Set(destinosElegiveis.map(e=>e.area))].sort();
-  const destinosTransferencia=destinosElegiveis.filter(e=>(areaDestino==="todas"||e.area===areaDestino)&&(!buscaDestino.trim()||romaMapaCorresponde(e.codigo+" "+e.area+" "+e.descricao,buscaDestino))).sort((a,b)=>a.codigo.localeCompare(b.codigo,"pt-BR",{numeric:true}));
+  const destinosTransferencia=destinosElegiveis.filter(e=>(areaDestino==="todas"||e.area===areaDestino)&&(!buscaDestino.trim()||romaMapaCorresponde(romaTextoBuscaEndereco(e),buscaDestino))).sort((a,b)=>a.codigo.localeCompare(b.codigo,"pt-BR",{numeric:true}));
   const destinoSelecionado=destinosElegiveis.find(e=>String(e.id)===String(destino));
   const jaVinculado=destinoSelecionado&&transferencia&&vinculos.some(v=>v.codigo_material===transferencia.codigo&&v.codigo_endereco===destinoSelecionado.codigo&&v.situacao==="confirmado");
   const saldoTransferencia=transferencia&&atual?saldo(transferencia.id,atual.id):0;
@@ -3568,7 +3618,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
     </div>
     <div style={grid}>
       <input style={fieldStyle} aria-label="Pesquisar endereços" placeholder="Pesquisar endereço ou material" value={busca} onChange={e=>setBusca(e.target.value)}/>
-      <select style={fieldStyle} aria-label="Filtrar área" value={area} onChange={e=>setArea(e.target.value)}><option value="todas">Todas as áreas</option>{areas.map(a=><option key={a} value={a}>{a}</option>)}</select>
+      <select style={fieldStyle} aria-label="Filtrar área" value={area} onChange={e=>setArea(e.target.value)}><option value="todas">Todas as áreas</option>{areas.map(a=><option key={a} value={a}>{romaRotuloArea(a)}</option>)}</select>
       <select style={fieldStyle} aria-label="Filtrar situação" value={status} onChange={e=>setStatus(e.target.value)}><option value="ativos">Endereços ativos</option><option value="vazios">Sem saldo</option><option value="inativos">Inativos</option><option value="todos">Todos</option></select>
     </div>
     {mensagem&&<p role="status" style={{color:"#8fe5bc",margin:0}}>{mensagem}</p>}
@@ -3588,14 +3638,14 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
         <div style={{maxHeight:560,overflowY:"auto",display:"grid",gap:8}}>
           {lista.map(e=><button type="button" key={e.id} disabled={ocupado} onClick={()=>abrir(e)} style={{...btn,textAlign:"left",padding:11,borderColor:String(e.id)===String(selecionado)?"#79d9e2":"#294659",background:String(e.id)===String(selecionado)?"#214456":"#0c2539"}}>
             <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><strong>{e.codigo}</strong><small style={{color:e.ativo===false?"#f7bc85":ocupada(e)?"#84d7ba":"#acc5ce"}}>{e.ativo===false?"Inativo":ocupada(e)?"Com saldo":"Sem saldo"}</small></div>
-            <div style={{fontSize:12,color:"#c0d1d6",marginTop:5}}>{e.descricao}</div><small style={{color:"#9eb8c1"}}>{ativosNaPos(e).length} vínculos</small>
+            <div style={{fontSize:12,color:"#c0d1d6",marginTop:5}}>{romaDescricaoEndereco(e)}</div><small style={{color:"#9eb8c1"}}>{ativosNaPos(e).length} vínculos</small>
           </button>)}
           {!lista.length&&<p style={{color:"#a6bec6"}}>Nenhuma posição encontrada.</p>}
         </div>
       </div>
       <div style={painel}>
         {!atual?<p style={{color:"#a6bec6"}}>Selecione um endereço para gerenciar seus materiais.</p>:<>
-          <h3 style={{margin:"0 0 5px"}}>{atual.codigo}</h3><p style={{color:"#b9cdd3",margin:"0 0 12px"}}>{atual.descricao}</p>
+          <h3 style={{margin:"0 0 5px"}}>{atual.codigo}</h3><p style={{color:"#b9cdd3",margin:"0 0 12px"}}>{romaDescricaoEndereco(atual)}</p>
           <div style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:14}}>
             <button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>{limpar();setMostrarHistorico(false);setNovaDescricao(atual.descricao||"");setModo("editar");}}>Editar descrição</button>
             <button type="button" style={btn} onClick={()=>{if(!mostrarHistorico)cancelar();setMostrarHistorico(v=>!v);}}>{mostrarHistorico?"Fechar histórico":"Histórico / desfazer"}</button>
@@ -3662,7 +3712,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
               <small>Origem: {atual.codigo} · {quantidadeComUnidade(saldoTransferencia,i.id,i.m)}</small>
               <label style={{display:"block",marginTop:10}}>Setor de destino
                 <select style={fieldStyle} value={areaDestino} disabled={ocupado} onChange={e=>{setAreaDestino(e.target.value);setDestino("");pendente.current=null;}}>
-                  <option value="todas">Todos os setores</option>{areasDestino.map(a=><option key={a} value={a}>{a}</option>)}
+                  <option value="todas">Todos os setores</option>{areasDestino.map(a=><option key={a} value={a}>{romaRotuloArea(a)}</option>)}
                 </select>
               </label>
               <label style={{display:"block",marginTop:8}}>Pesquisar destino
@@ -3670,7 +3720,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
               </label>
               <label style={{display:"block",marginTop:8}}>Endereço de destino
                 <select style={fieldStyle} value={destino} disabled={ocupado} onChange={e=>{setDestino(e.target.value);pendente.current=null;}}>
-                  <option value="">Selecione uma posição ({destinosTransferencia.length})</option>{destinosTransferencia.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}
+                  <option value="">Selecione uma posição ({destinosTransferencia.length})</option>{destinosTransferencia.map(e=><option key={e.id} value={e.id}>{e.codigo} — {romaDescricaoEndereco(e)}</option>)}
                 </select>
               </label>
               {destinoSelecionado&&<small style={{display:"block",marginTop:5,color:"#8fe5bc"}}>{jaVinculado?"Material já vinculado ao destino.":"O material será vinculado ao destino automaticamente."}</small>}
@@ -4175,7 +4225,7 @@ export default function Home() {
       const m = materialById.get(id);
       return m ? textoMaterial(m) : "";
     });
-    return romaMapaCorresponde([e.codigo,e.area,e.descricao].join(" "),termoEndereco)||[...textos,...materiaisComSaldo].some(t=>romaMapaCorresponde(t,termoEndereco));
+    return romaMapaCorresponde(romaTextoBuscaEndereco(e),termoEndereco)||[...textos,...materiaisComSaldo].some(t=>romaMapaCorresponde(t,termoEndereco));
   }), [enderecos,termoEndereco,vinculosByEndereco,materialByCode,saldosByEndereco,materialById,classificacaoPorCodigo,grupoPorId]);
 
   return (
@@ -4510,7 +4560,8 @@ export default function Home() {
 .roma-shell .emerald-content .minimal-sectors button:hover,
 .roma-shell .emerald-content .minimal-shortcuts button:hover{background:var(--roma16-raised)!important;border-color:var(--roma16-accent)!important}
 .roma-shell .emerald-content .minimal-sectors strong{color:var(--roma16-heading)}
-.roma-shell .emerald-content .minimal-sectors small{color:var(--roma16-muted)}
+.roma-shell .emerald-content .minimal-sectors small{color:var(--roma16-muted);overflow-wrap:anywhere;white-space:normal;line-height:1.35}
+.roma-shell .emerald-content .minimal-sectors{grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr))}
 
 /* Inputs e ações: mantém cor verde de confirmação e vermelho/âmbar dos
    avisos. Não uniformizar backgrounds semânticos nem os dados dos gráficos. */
@@ -4561,6 +4612,17 @@ export default function Home() {
 }
 .roma-shell .emerald-content .roma-theme-address-results>div>strong{color:var(--roma16-heading)}
 
+/* 16-E: cartão por endereço, sem lista duplicada. */
+.roma-shell .emerald-content .roma-linha-endereco-consulta{
+  color:#cbd5e1;font-size:0.88em;line-height:1.55;overflow-wrap:anywhere;margin:8px 0 0
+}
+.roma-shell .emerald-content .roma-endereco-material+.roma-endereco-material{
+  border-top:1px solid var(--roma16-border);margin-top:18px;padding-top:18px
+}
+.roma-shell .emerald-content .roma-endereco-total{
+  border-top:1px solid var(--roma16-border);margin-top:18px;padding-top:14px;color:#86efac
+}
+.roma-shell .emerald-content .roma-endereco-total strong{color:inherit;overflow-wrap:anywhere}
 /* Inventário: os números, as contagens e os estados de conclusão não mudam. */
 .roma-shell .emerald-content .roma-inventory .inventory-item,
 .roma-shell .emerald-content .roma-inventory .inventory-metrics>div{
@@ -4632,7 +4694,7 @@ export default function Home() {
                   {[["Materiais",materiais.length,"Itens cadastrados"],["Endereços",enderecos.length,"Locais mapeados"],["Posições de estoque",saldos.length,"Registros de saldo"],["Abaixo do mínimo",resumoGerencial.abaixo_minimo,"Materiais em alerta"]].map(([label,value,detail])=><div className="minimal-card" key={label}><small>{label}</small><strong>{Number(value).toLocaleString("pt-BR")}</strong><em>{detail}</em></div>)}
                 </div>
                 <div className="minimal-grid">
-                  <section className="minimal-panel"><h2>Setores do almoxarifado</h2><div className="minimal-sectors">{[["A01","Corredor"],["A02","Mezanino"],["A03","Pós-mezanino"],["A04","Espumas"]].map(([code,name])=><button key={code} type="button" onClick={()=>{setBuscaEndereco(code);setAba("enderecos")}}><strong>{code}</strong><small>{name}</small></button>)}</div><p className="minimal-hint">Clique em um setor para consultar seus endereços cadastrados.</p></section>
+                  <section className="minimal-panel"><h2>Setores do almoxarifado</h2><div className="minimal-sectors">{["A01","A02","A03","A04"].map(code=>[code,romaNomeArea(code)]).map(([code,name])=><button key={code} type="button" onClick={()=>{setBuscaEndereco(code);setAba("enderecos")}}><strong>{code}</strong><small>{name}</small></button>)}</div><p className="minimal-hint">Clique em um setor para consultar seus endereços cadastrados.</p></section>
                   <section className="minimal-panel"><div className="minimal-panel-head"><h2>Movimentações</h2><button type="button" onClick={()=>setAba("movimentacoes")}>+ Nova</button></div><div className="minimal-table-scroll"><table><thead><tr><th>Material</th><th>Tipo</th><th>Qtd.</th></tr></thead><tbody>{historicoMov.slice(0,5).map(h=><tr key={h.id}><td>{nomeCompletoMaterial(materialById.get(h.material_id)||materialByCode.get(h.codigo_material))}</td><td>{h.tipo||"—"}</td><td>{Number(h.quantidade||0).toLocaleString("pt-BR")}</td></tr>)}{!historicoMov.length&&<tr><td colSpan={3}>Nenhuma movimentação registrada.</td></tr>}</tbody></table></div></section>
                   <section className="minimal-panel minimal-wide"><h2>Acesso rápido</h2><div className="minimal-shortcuts">{[["Consultar estoque","estoque"],["Endereçamento","enderecos"],["Movimentações","movimentacoes"],["Planta do almoxarifado","planta"],["Visão geral","painel"]].map(([label,id])=><button type="button" key={id} onClick={()=>setAba(id)}>{label}</button>)}</div></section>
                 </div>
@@ -4687,7 +4749,7 @@ export default function Home() {
                   const situacao=situacaoEstoque(m);
                   const rotulos={abaixo_minimo:"Abaixo do mínimo",sem_minimo:"Sem mínimo",normal:"Normal"};
                   const unidade=nomeUnidade(m.id);
-                  const statusLink=v=>v.situacao==="confirmado"?"Confirmado":romaReferenciaGrupo(v)?"Grupo de armazenamento informado · Gaiola exata a conferir":v.situacao==="pendente_conferencia"?"Pendente de conferência":v.situacao;
+                  const statusLink=romaStatusVinculoConsulta;
                   const editar=editandoParametro===m.codigo;
                   return <article key={m.id} style={cardStyle}>
                     <RomaCabecalhoMaterial titulo={cabecalhoMaterial(m)} nome={nomeCompletoMaterial(m)}/>
@@ -4703,7 +4765,7 @@ export default function Home() {
                       {fisicos.map(l=>{
                         const associados=links.filter(v=>v.codigo_endereco===l.endereco.codigo);
                         return <div key={l.endereco.id} style={{marginBottom:5}}>
-                          {associados.length>0?"Endereço vinculado: ":"Saldo registrado em: "}{l.endereco.codigo}{l.endereco.ativo===false?" (inativo)":""} ({l.endereco.descricao||"descrição indisponível"}){detalhe(l.endereco.codigo)}{associados.length>0?" — "+associados.map(statusLink).join(" / "):""}
+                          {associados.length>0?"Endereço vinculado: ":"Saldo registrado em: "}{l.endereco.codigo}{l.endereco.ativo===false?" (inativo)":""} ({romaDescricaoEndereco(l.endereco)}){detalhe(l.endereco.codigo)}{associados.length>0?" — "+associados.map(statusLink).join(" / "):""}
                           <span style={{color:"#86efac"}}> · Saldo local: {quantidadeComUnidade(l.quantidade,m.id,m)}</span>
                         </div>;
                       })}
@@ -4711,10 +4773,10 @@ export default function Home() {
                         const e=enderecosByCode.get(v.codigo_endereco);
                         const semSaldo=semSaldoLocal.some(x=>x.codigo_endereco===v.codigo_endereco);
                         return <div key={v.codigo_endereco+"-"+i} style={{marginBottom:5}}>
-                          Endereço vinculado: {v.codigo_endereco}{e?.ativo===false?" (inativo)":""}{e&&romaMapaVirtual(e)?" (virtual)":""} ({e?.descricao??"descrição indisponível"}) — {statusLink(v)}{detalhe(v.codigo_endereco)}{semSaldo?" · Sem saldo local registrado":""}
+                          Endereço vinculado: {v.codigo_endereco}{e?.ativo===false?" (inativo)":""}{e&&romaMapaVirtual(e)?" (virtual)":""} ({romaDescricaoEndereco(e)}) — {statusLink(v)}{detalhe(v.codigo_endereco)}{semSaldo?" · Sem saldo local registrado":""}
                         </div>;
                       })}
-                      {referenciaSemGaiola&&<div style={{marginBottom:5,color:"#86efac"}}>Referência informada: {referenciaSemGaiola.referencia}</div>}
+                      {referenciaSemGaiola&&<div style={{marginBottom:5,color:"#86efac"}}>Referência informada: {romaReferenciaExibicao(referenciaSemGaiola.referencia)}</div>}
                       {divergencias.length>0&&<div style={{marginBottom:5,color:"#fcd34d"}}>Saldo em endereço diferente da referência: {divergencias.map(l=>l.endereco.codigo).join(" / ")}</div>}
                       {virtuais.length>0&&<div style={{color:"#fcd34d"}}>{localConhecido?"Saldo não distribuído por endereço":"Saldo sem localização confirmada"} — {quantidadeComUnidade(virtuais.reduce((n,l)=>n+l.quantidade,0),m.id,m)}</div>}
                       {!fisicos.length&&!semSaldoLocal.length&&!referenciasGrupo.length&&!referenciaSemGaiola&&!virtuais.length&&<div>Sem saldo positivo ou localização confirmada</div>}
@@ -4790,7 +4852,7 @@ export default function Home() {
                     <label>1. Corredor / área
                       <select style={fieldStyle} value={corredorDestinoMov} onChange={e=>{setCorredorDestinoMov(e.target.value);setLadoDestinoMov("");setDestinoMov("");alterarMovimentacao();}}>
                         <option value="">Selecione o corredor</option>
-                        {corredoresDestinoMov.map(c=><option key={c} value={c}>{c}</option>)}
+                        {corredoresDestinoMov.map(c=><option key={c} value={c}>{romaRotuloArea(c)}</option>)}
                       </select>
                     </label>
                     <label>2. Lado
@@ -4802,7 +4864,7 @@ export default function Home() {
                     <label>3. Gaiola / posição
                       <select style={fieldStyle} value={posicoesDestinoMov.some(e=>String(e.id)===String(destinoMov))?destinoMov:""} disabled={!ladoDestinoMov} onChange={e=>{setDestinoMov(e.target.value);alterarMovimentacao();}}>
                         <option value="">Selecione a posição</option>
-                        {posicoesDestinoMov.map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao||"Posição cadastrada"}</option>)}
+                        {posicoesDestinoMov.map(e=><option key={e.id} value={e.id}>{e.codigo} — {romaDescricaoEndereco(e)}</option>)}
                       </select>
                     </label>
                     <small style={{gridColumn:"1 / -1",color:"#a9d6d1"}}>O destino é escolhido entre endereços existentes. A entrada adiciona saldo somente à posição selecionada; a consulta de Endereçamento deve refletir o novo saldo após a confirmação.</small>
@@ -4810,8 +4872,8 @@ export default function Home() {
                   {tipoMov !== "SAIDA" && <label>Gaiola / endereço de destino
                     <select style={fieldStyle} value={destinoMov} onChange={e=>{setDestinoMov(e.target.value);setAlterarDestinoManual(true);alterarMovimentacao();}} required>
                       <option value="">Selecione o destino</option>
-                      {candidatosDestinoMov.length > 0 && <optgroup label="Endereços vinculados ou com saldo registrado">{candidatosDestinoMov.map(e=><option key={e.id} value={e.id}>{preferenciasEndereco.some(p=>String(p.material_id)===String(materialMov)&&String(p.endereco_id)===String(e.id))?"Preferencial: ":""}{e.codigo} — {e.descricao} · saldo {quantidadeComUnidade(saldos.filter(s=>String(s.material_id)===String(materialMov)&&String(s.endereco_id)===String(e.id)).reduce((a,s)=>a+Number(s.quantidade||0),0),materialMov,materialById.get(materialMov))}</option>)}</optgroup>}
-                      <optgroup label="Outros endereços (alteração manual)">{enderecos.filter(e=>e.ativo !== false && !String(e.codigo).startsWith("VIRTUAL-") && !candidatosDestinoMov.some(c=>String(c.id)===String(e.id))).map(e=><option key={e.id} value={e.id}>{e.codigo} — {e.descricao}</option>)}</optgroup>
+                      {candidatosDestinoMov.length > 0 && <optgroup label="Endereços vinculados ou com saldo registrado">{candidatosDestinoMov.map(e=><option key={e.id} value={e.id}>{preferenciasEndereco.some(p=>String(p.material_id)===String(materialMov)&&String(p.endereco_id)===String(e.id))?"Preferencial: ":""}{e.codigo} — {romaDescricaoEndereco(e)} · saldo {quantidadeComUnidade(saldos.filter(s=>String(s.material_id)===String(materialMov)&&String(s.endereco_id)===String(e.id)).reduce((a,s)=>a+Number(s.quantidade||0),0),materialMov,materialById.get(materialMov))}</option>)}</optgroup>}
+                      <optgroup label="Outros endereços (alteração manual)">{enderecos.filter(e=>e.ativo !== false && !String(e.codigo).startsWith("VIRTUAL-") && !candidatosDestinoMov.some(c=>String(c.id)===String(e.id))).map(e=><option key={e.id} value={e.id}>{e.codigo} — {romaDescricaoEndereco(e)}</option>)}</optgroup>
                     </select>
                   </label>}
                   {tipoMov !== "SAIDA" && materialMov && <div style={{padding:12,border:"1px solid #3a5970",borderRadius:14,background:"#081e32",color:"#c9f4ed"}}>
@@ -4856,10 +4918,10 @@ export default function Home() {
                     const {fisicos, virtuais, semSaldoLocal, referenciasGrupo, referenciaSemGaiola, localConhecido, divergencias, detalhe} = enderecamentoMaterial(m);
                     return <div key={m.id} style={{ padding: "12px 0", borderBottom: "1px solid #28506b" }}>
                       <RomaCabecalhoMaterial titulo={cabecalhoMaterial(m)} nome={nomeCompletoMaterial(m)} compacto/>
-                      {fisicos.map(l => <p key={l.endereco.id} style={{ margin: "5px 0", color: l.endereco.ativo === false ? "#fcd34d" : "#86efac" }}>Saldo registrado em: {l.endereco.codigo}{l.endereco.ativo === false ? " (inativo)" : ""}{detalhe(l.endereco.codigo)} · Saldo local: {quantidadeComUnidade(l.quantidade, m.id, m)}</p>)}
-                      {semSaldoLocal.map(v => <p key={v.codigo_endereco} style={{ margin: "5px 0", color: "#86efac" }}>Localização informada: {v.codigo_endereco}{detalhe(v.codigo_endereco)} · Sem saldo local registrado</p>)}
-                      {referenciasGrupo.length>0&&<p style={{margin:"5px 0",color:"#86efac"}}>Grupo de armazenamento: {referenciasGrupo.map(v=>v.codigo_endereco).join(" / ")} · Gaiola exata a conferir</p>}
-                      {referenciaSemGaiola&&<p style={{margin:"5px 0",color:"#86efac"}}>Referência informada: {referenciaSemGaiola.referencia}</p>}
+                      {fisicos.map(l => <RomaLinhaEnderecoConsulta key={l.endereco.id} endereco={l.endereco} links={(linksByMaterial.get(m.codigo)||[]).filter(v=>v.codigo_endereco===l.endereco.codigo)} temSaldo={true} quantidadeTexto={quantidadeComUnidade(l.quantidade,m.id,m)} detalhe={detalhe(l.endereco.codigo)}/>)}
+                      {semSaldoLocal.map(v => <RomaLinhaEnderecoConsulta key={v.codigo_endereco} endereco={enderecosByCode.get(v.codigo_endereco)} codigo={v.codigo_endereco} links={[v]} detalhe={detalhe(v.codigo_endereco)}/>)}
+                      {referenciasGrupo.filter(v=>!fisicos.some(l=>l.endereco.codigo===v.codigo_endereco)).map(v=><RomaLinhaEnderecoConsulta key={v.codigo_endereco} endereco={enderecosByCode.get(v.codigo_endereco)} codigo={v.codigo_endereco} links={[v]} detalhe={detalhe(v.codigo_endereco)}/>)}
+                      {referenciaSemGaiola&&<p style={{margin:"5px 0",color:"#86efac"}}>Referência informada: {romaReferenciaExibicao(referenciaSemGaiola.referencia)}</p>}
                       {divergencias.length>0&&<p style={{margin:"5px 0",color:"#fcd34d"}}>Saldo em endereço diferente da referência: {divergencias.map(l=>l.endereco.codigo).join(" / ")}</p>}
                       {virtuais.length > 0 && <p style={{ margin: "5px 0", color: "#fcd34d" }}>{localConhecido ? "Saldo ainda não distribuído por endereço" : "Saldo sem localização confirmada"}: {quantidadeComUnidade(virtuais.reduce((n,l)=>n+l.quantidade,0),m.id,m)}</p>}
                       {fisicos.length === 0 && semSaldoLocal.length === 0 && referenciasGrupo.length === 0 && !referenciaSemGaiola && virtuais.length === 0 && <p style={{ color: "#cbd5e1", margin: "5px 0" }}>Sem saldo positivo e sem localização confirmada no cadastro.</p>}
@@ -4870,51 +4932,40 @@ export default function Home() {
                 {enderecosFiltrados.map(e => {
                   const links = vinculosByEndereco.get(e.codigo) ?? [];
                   const saldoLocal = saldosByEndereco.get(e.id) ?? new Map();
-                  const materialIds = new Set([...[...saldoLocal.keys()].filter(id=>!romaMapaVirtual(e)||Number(saldoLocal.get(id))>0), ...links.map(v => materialByCode.get(v.codigo_material)?.id).filter(Boolean)]);
+                  const materialIds = new Set([...[...saldoLocal.keys()].filter(id=>!romaMapaVirtual(e)||Number(saldoLocal.get(id))!==0), ...links.map(v => materialByCode.get(v.codigo_material)?.id).filter(Boolean)]);
                   const itens = [...materialIds].map(id => {
                     const material=materialById.get(id);
                     const localLinks=links.filter(v=>v.codigo_material===material?.codigo);
-                    return {material,id,quantidade:saldoLocal.get(id)??0,referencia:localLinks.some(v=>v.situacao==="confirmado")?"Localização informada":localLinks.some(romaReferenciaGrupo)?"Grupo de armazenamento informado":localLinks.length?"Vínculo pendente":"",divergente:material&&enderecamentoMaterial(material).divergencias.some(l=>l.endereco.codigo===e.codigo)};
+                    return {material,id,quantidade:saldoLocal.get(id)??0,localLinks,divergente:material&&enderecamentoMaterial(material).divergencias.some(l=>l.endereco.codigo===e.codigo),detalhe:material?enderecamentoMaterial(material).detalhe(e.codigo):""};
                   }).sort((a,b) => (a.material?.descricao ?? "").localeCompare(b.material?.descricao ?? "", "pt-BR"));
-                  return <article key={e.codigo} style={cardStyle}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                      <strong>{romaMapaVirtual(e)?"Saldo virtual — distribuição física pendente":e.codigo}</strong>
-                      <span style={{ color: e.confirmado ? "#86efac" : "#fcd34d", fontSize: 13 }}>
-                        {romaMapaVirtual(e)?"Não é endereço físico":e.confirmado?"Endereço confirmado":"Endereço pendente"}
-                      </span>
-                    </div>
-                    <p style={{ margin: "12px 0 6px" }}>{e.descricao}</p>
-                    <small style={{ color: "#cbd5e1" }}>Área: {e.area} · {e.ativo ? "Ativo" : "Inativo"}</small>
-                    <div style={{ marginTop: 14, padding: 13, background: "#0b2539", border: "1px solid #294659", borderRadius: 14 }}>
-                                             <strong style={{ color: "#8ef5ff" }}>{romaMapaVirtual(e)?"SALDO A DISTRIBUIR":"ESTOQUE NESTE ENDEREÇO"}</strong>
-                       <p style={{ margin: "8px 0", color: "#86efac", fontWeight: 700 }}>
-                         {(() => {
-                           const comSaldo = itens.filter(item => item.quantidade > 0);
-                           const unidadesLocais = [...new Set(comSaldo.map(item => nomeUnidade(item.id, item.material) ?? "SEM_UNIDADE"))];
-                           return unidadesLocais.length === 1 && unidadesLocais[0] !== "SEM_UNIDADE"
-                             ? `${romaMapaVirtual(e)?"Total sem distribuição física":"Total registrado neste endereço"}: ${formatQuantidade(totalPorEndereco.get(e.id) ?? 0)} ${unidadesLocais[0]}`
-                             : "Estoque por material (unidades diferentes ou não cadastradas)";
-                         })()}
-                       </p>
-                      {itens.length === 0 ? <p style={{ fontSize: 14, color: "#cbd5e1" }}>Sem saldo físico registrado ou vínculo identificado neste endereço.</p> :
-                        itens.map(item => <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "9px 0", borderBottom: "1px solid rgba(100,190,220,.18)" }}>
-                          <span>{nomeCompletoMaterial(item.material)}</span>
-                                                     <div style={{ textAlign: "right", flexShrink: 0 }}>
-                             <strong style={{ whiteSpace: "nowrap", color: item.quantidade > 0 ? "#86efac" : "#fcd34d" }}>{quantidadeComUnidade(item.quantidade, item.id, item.material)}</strong>
-                             {item.referencia&&<div style={{fontSize:12,color:"#a7cbd8"}}>{item.referencia}{item.quantidade<=0?" · sem saldo local":""}</div>}
-                             {item.divergente&&<div style={{fontSize:12,color:"#fcd34d"}}>Saldo em endereço diferente da referência</div>}
-                             <div style={{ fontSize: 12, color: "#a7cbd8" }}>Total do material: {quantidadeComUnidade(totalPorMaterial.get(item.id) ?? 0, item.id, item.material)}</div>
-                           </div>
-                        </div>)}
-                      <small style={{ color: "#a7cbd8" }}>Unidades exibidas conforme o cadastro no Supabase; confira o aviso acima se alguma estiver ausente. Saldos virtuais não são atribuídos automaticamente às gaiolas.</small>
-                    </div>
-                    <div style={{ marginTop: 12, borderTop: "1px solid #475569", paddingTop: 10 }}>
-                      <strong style={{ fontSize: 14 }}>Materiais vinculados: {links.length}</strong>
-                      {links.length === 0 ? <p style={{ fontSize: 13, color: "#cbd5e1" }}>Nenhum material vinculado cadastrado.</p> :
-                        links.map((v, i) => <p key={`${v.codigo_material}-${i}`} style={{ fontSize: 14, lineHeight: 1.5, marginBottom: 8 }}>
-                          {nomeCompletoMaterial(materialByCode.get(v.codigo_material))}<span style={{display:"block"}}/>
-                          <span style={{ color: v.situacao === "confirmado" ? "#86efac" : "#fcd34d", fontSize: 12 }}>{v.situacao === "confirmado" ? "Confirmado" : romaReferenciaGrupo(v) ? "Grupo de armazenamento informado" : v.situacao === "pendente_conferencia" ? "Pendente de conferência" : v.situacao}</span>
-                        </p>)}
+                  const semCadastro=links.filter(v=>!materialByCode.has(v.codigo_material));
+                  const virtual=romaMapaVirtual(e);
+                  const comSaldo=itens.filter(item=>item.quantidade!==0);
+                  const porUnidade=new Map();
+                  for(const item of comSaldo){
+                    const unidade=nomeUnidade(item.id,item.material);
+                    if(unidade)porUnidade.set(unidade,(porUnidade.get(unidade)||0)+item.quantidade);
+                  }
+                  const semUnidade=comSaldo.some(item=>!nomeUnidade(item.id,item.material));
+                  const total=porUnidade.size===1&&!semUnidade
+                    ? formatQuantidade(totalPorEndereco.get(e.id)??0)+" "+[...porUnidade.keys()][0]
+                    : [...porUnidade].map(([unidade,quantidade])=>formatQuantidade(quantidade)+" "+unidade).join(" · ");
+                  return <article key={e.codigo} style={cardStyle} className="roma-endereco-agrupado">
+                    {itens.map(item=><div key={item.id} className="roma-endereco-material">
+                      <RomaCabecalhoMaterial titulo={cabecalhoMaterial(item.material)} nome={nomeCompletoMaterial(item.material)}/>
+                      <RomaLinhaEnderecoConsulta endereco={e} links={item.localLinks} temSaldo={item.quantidade!==0} negativo={item.quantidade<0} quantidadeTexto={quantidadeComUnidade(item.quantidade,item.id,item.material)} saldoConhecido={Boolean(item.material)||saldoLocal.has(item.id)} detalhe={item.detalhe} divergente={item.divergente}/>
+                    </div>)}
+                    {semCadastro.map((v,i)=><div key={"sem-cadastro-"+i} className="roma-endereco-material">
+                      <RomaCabecalhoMaterial titulo="Família: Não identificada" nome="Material não identificado"/>
+                      <RomaLinhaEnderecoConsulta endereco={e} links={[v]} saldoConhecido={false}/>
+                    </div>)}
+                    {!itens.length&&!semCadastro.length&&<div className="roma-endereco-material">
+                      <RomaLinhaEnderecoConsulta endereco={e}/>
+                      <small>Sem saldo físico registrado ou vínculo identificado neste endereço.</small>
+                    </div>}
+                    <div className="roma-endereco-total">
+                      <strong>{virtual?"Total sem distribuição física":"Total registrado neste endereço"}: {total||(!comSaldo.length?"Sem saldo registrado":"Unidade não cadastrada")}</strong>
+                      {semUnidade&&<small style={{display:"block",color:"#fcd34d"}}>Há saldo com unidade não cadastrada; consulte as quantidades individuais.</small>}
                     </div>
                   </article>;
                 })}
