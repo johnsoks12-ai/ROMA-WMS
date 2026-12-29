@@ -1763,6 +1763,34 @@ function romaMapaNormalizar(v) {
 function romaFamiliaPrincipal(m,grupo="") {
   return String(m?.familia??"").trim()||String(grupo??"").trim();
 }
+// 16-D: apresentação única, mantendo o código interno e a pesquisa.
+// Cadastros com exatamente o mesmo nome recebem um ordinal estável.
+function romaDistincaoMateriais(lista) {
+  const grupos=new Map(), resultado=new Map();
+  for(const m of lista||[]){
+    if(!m?.codigo)continue;
+    const chave=JSON.stringify([romaFamiliaPrincipal(m),m.descricao||"",m.variante||""].map(x=>String(x).trim().toLowerCase()));
+    if(!grupos.has(chave))grupos.set(chave,[]);
+    grupos.get(chave).push(m.codigo);
+  }
+  for(const codigos of grupos.values()){
+    const distintos=[...new Set(codigos)].sort();
+    if(distintos.length>1)distintos.forEach((codigo,i)=>resultado.set(codigo," · Cadastro "+(i+1)+" de "+distintos.length));
+  }
+  return resultado;
+}
+function romaNomeSemCodigo(m,distincao,grupo="") {
+  if(!m)return "Material não identificado";
+  const familia=romaFamiliaPrincipal(m,grupo);
+  const descricao=String(m.descricao||"Material sem descrição");
+  return (familia?familia+" — ":"")+descricao+(m.variante?" ("+m.variante+")":"")+(distincao?.get(m.codigo)||"");
+}
+function RomaCabecalhoMaterial({titulo,nome,compacto=false}) {
+  return <span className={"roma-cabecalho-material"+(compacto?" compacto":"")}>
+    <strong>{titulo}</strong>
+    <span className="roma-material-name">{nome}</span>
+  </span>;
+}
 function romaFamiliaBusca(m,grupo="") {
   return [...new Set([romaFamiliaPrincipal(m,grupo),String(grupo??"").trim()].filter(Boolean))].join(" ");
 }
@@ -1965,7 +1993,7 @@ function RomaMapaEtiqueta({link,codigo}) {
   if(!link)return null;
   return <div className="roma-mapa-qr"><canvas ref={ref} role="img" aria-label={"QR Code do endereço "+codigo} style={{width:200,maxWidth:"100%",height:"auto",display:erro?"none":"block"}}/>{erro&&<p role="alert">{erro}</p>}</div>;
 }
-function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[],saldos,parametros,familiaMaterial,nomeUnidade,sessao,recarregar,carregando,avisos,onAtualizar,onEndereco}) {
+function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[],saldos,parametros,familiaMaterial,nomeUnidade,nomeCompletoMaterial,cabecalhoMaterial,sessao,recarregar,carregando,avisos,onAtualizar,onEndereco}) {
   const [visual,setVisual]=useState("interativo");
   const [modo,setModo]=useState("local");
   const [piso,setPiso]=useState("todos");
@@ -2001,7 +2029,7 @@ function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[]
   const visiveis=modelo.posicoes.filter(p=>(piso==="todos"||pisoDo(p)===piso)&&(setor==="todos"||p.setor===setor)&&passaFiltro(p)&&(!pesquisa.ativo||!apenasBusca||pesquisa.porPosicao.has(p.id)));
   const fmt=n=>Number(n??0).toLocaleString("pt-BR",{maximumFractionDigits:3});
   const qtd=(q,id)=>fmt(q)+(nomeUnidade(id)?" "+nomeUnidade(id):" (unidade não definida)");
-  const nomeM=i=>i.material?[i.material.codigo,romaFamiliaPrincipal(i.material,familiaMaterial(i.material)),i.material.descricao,i.material.variante].filter(Boolean).join(" · "):"Material "+i.id;
+  const nomeM=i=>nomeCompletoMaterial(i.material);
   const nomeSetor=s=>ROMA_MAP_SETORES.find(x=>x.id===s)?.nome||s;
   const saldoBusca=[...pesquisa.porPosicao.values()].filter(x=>x.classe==="saldo").length;
   const vinculoBusca=[...pesquisa.porPosicao.values()].filter(x=>x.classe==="vinculo").length;
@@ -2216,12 +2244,12 @@ function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[]
           <div className="roma-map-bar"><strong>{pesquisa.ids.size} material(is) encontrado(s)</strong>{botao("Limpar busca",()=>{setBusca("");setApenasBusca(false);})}</div>
           <p className="minimal-hint">{saldoBusca} endereço(s) com saldo registrado · {vinculoBusca} com vínculo sem saldo local · {pesquisa.porPosicao.size} posição(ões) destacada(s). Resultados podem estar em outros setores ou pisos.</p>
           {!!refBusca.length&&<details open><summary>{refBusca.length} material(is) com localização conhecida — saldo local a consultar</summary><div style={{display:"grid",gap:8,marginTop:8}}>{refBusca.slice(0,20).map(x=><div key={x.id} style={{fontSize:12}}>
-            <strong>{x.material.codigo} — {familiaMaterial(x.material)} — {x.material.descricao}</strong>
+            <RomaCabecalhoMaterial titulo={cabecalhoMaterial(x.material)} nome={nomeCompletoMaterial(x.material)} compacto/>
             <div style={{color:"#86efac"}}>{x.vinculados.length>0&&<>Endereço de referência: {x.vinculados.map(v=>v.codigo_endereco).join(" / ")}. </>}{x.referenciasGrupo.length>0&&<>Grupo de armazenamento: {x.referenciasGrupo.map(v=>v.codigo_endereco).join(" / ")}. </>}{x.referenciaSemGaiola&&<>Localização informada: {x.referenciaSemGaiola.referencia}. </>}{!x.vinculados.length&&!x.referenciasGrupo.length&&!x.referenciaSemGaiola&&"Localização registrada."}</div>
             <div style={{color:"#fcd34d"}}>{x.virtuais.length?"Saldo ainda não distribuído por endereço: "+qtd(x.virtuais.reduce((n,l)=>n+l.quantidade,0),x.id):!x.fisicos.length?"Sem saldo físico registrado nesta referência.":"Consultar saldo nas posições destacadas."}</div>
           </div>)}{refBusca.length>20&&<small>Refine a busca para ver os demais resultados.</small>}</div></details>}
-          {!!semLocalBusca.length&&<details open><summary>{semLocalBusca.length} material(is) sem localização recuperada</summary><div style={{display:"grid",gap:5,marginTop:8}}>{semLocalBusca.slice(0,20).map(x=><small key={x.id}>{x.material.codigo} — {familiaMaterial(x.material)} — {x.material.descricao} · {x.virtuais.length?"Saldo ainda sem localização confirmada: "+qtd(x.virtuais.reduce((n,l)=>n+l.quantidade,0),x.id):"Sem localização confirmada"}</small>)}{semLocalBusca.length>20&&<small>Refine a busca para ver os demais resultados.</small>}</div></details>}
-          {!!divergenciasBusca.length&&<details open><summary style={{color:"#fcd34d"}}>{divergenciasBusca.length} material(is) com saldo em endereço diferente da referência</summary><div style={{display:"grid",gap:5,marginTop:8}}>{divergenciasBusca.slice(0,20).map(x=><small key={x.id}>{x.material.codigo} — {x.material.descricao} · Saldo registrado: {x.divergencias.map(l=>l.endereco.codigo+" ("+qtd(l.quantidade,x.id)+")").join(" / ")} · Referência: {[...x.vinculados,...x.referenciasGrupo].map(v=>v.codigo_endereco).join(" / ")}</small>)}{divergenciasBusca.length>20&&<small>Refine a busca para ver os demais resultados.</small>}</div></details>}
+          {!!semLocalBusca.length&&<details open><summary>{semLocalBusca.length} material(is) sem localização recuperada</summary><div style={{display:"grid",gap:5,marginTop:8}}>{semLocalBusca.slice(0,20).map(x=><small key={x.id}>{nomeCompletoMaterial(x.material)} · {x.virtuais.length?"Saldo ainda sem localização confirmada: "+qtd(x.virtuais.reduce((n,l)=>n+l.quantidade,0),x.id):"Sem localização confirmada"}</small>)}{semLocalBusca.length>20&&<small>Refine a busca para ver os demais resultados.</small>}</div></details>}
+          {!!divergenciasBusca.length&&<details open><summary style={{color:"#fcd34d"}}>{divergenciasBusca.length} material(is) com saldo em endereço diferente da referência</summary><div style={{display:"grid",gap:5,marginTop:8}}>{divergenciasBusca.slice(0,20).map(x=><small key={x.id}>{nomeCompletoMaterial(x.material)} · Saldo registrado: {x.divergencias.map(l=>l.endereco.codigo+" ("+qtd(l.quantidade,x.id)+")").join(" / ")} · Referência: {[...x.vinculados,...x.referenciasGrupo].map(v=>v.codigo_endereco).join(" / ")}</small>)}{divergenciasBusca.length>20&&<small>Refine a busca para ver os demais resultados.</small>}</div></details>}
         </div>}
         <div className="roma-map-viewport" style={{marginTop:12}}><div className="roma-map-board" style={{width:"100%",zoom:zoom/100,minWidth:zoom>100?"570px":undefined}}>
           {gridPiso("terreo","Térreo — A01, A03 e A04")}{gridPiso("mezanino","Mezanino — A02")}{gridPiso("outros","Outros setores")}
@@ -2247,7 +2275,7 @@ function PlantaOperacional({materiais,enderecos,vinculos,referenciasSemGaiola=[]
           {histAtual.rows.length?<div className="minimal-table-scroll"><table><thead><tr><th>Data e hora</th><th>Material</th><th>Movimento neste endereço</th><th>Quantidade</th><th>Origem / destino</th><th>Observação</th></tr></thead><tbody>{histAtual.rows.map(h=>{
             const m=modelo.mp.get(String(h.material_id)),orig=modelo.porEndereco.get(String(h.origem_endereco_id)),dest=modelo.porEndereco.get(String(h.destino_endereco_id));
             const tipo=h.tipo==="TRANSFERENCIA"?(String(h.origem_endereco_id)===selecionado?"Transferência de saída":"Transferência de entrada"):h.tipo==="ENTRADA"?"Entrada":h.tipo==="SAIDA"?"Saída":h.tipo;
-            return <tr key={h.id}><td>{romaMapaData(h.criado_em)}</td><td>{m?[m.codigo,m.descricao,m.variante].filter(Boolean).join(" · "):h.material_id}</td><td>{/^AJUSTE INVENTARIO/i.test(h.observacao||"")?"Ajuste de inventário · ":""}{tipo}</td><td>{fmt(h.quantidade)} {({M:"metros",MT:"metros",METRO:"metros",METROS:"metros",KG:"kg",KGS:"kg",UN:"unidades",UND:"unidades",UNID:"unidades",UNIDADE:"unidades",UNIDADES:"unidades",CX:"caixas",CAIXAS:"caixas",ROLO:"rolos",ROLOS:"rolos"})[String(h.unidade||"").toUpperCase()]||h.unidade||"unidade não informada"}</td><td>{orig?.codigo||"—"} → {dest?.codigo||"—"}</td><td>{h.observacao||"—"}</td></tr>;
+            return <tr key={h.id}><td>{romaMapaData(h.criado_em)}</td><td>{nomeCompletoMaterial(m)}</td><td>{/^AJUSTE INVENTARIO/i.test(h.observacao||"")?"Ajuste de inventário · ":""}{tipo}</td><td>{fmt(h.quantidade)} {({M:"metros",MT:"metros",METRO:"metros",METROS:"metros",KG:"kg",KGS:"kg",UN:"unidades",UND:"unidades",UNID:"unidades",UNIDADE:"unidades",UNIDADES:"unidades",CX:"caixas",CAIXAS:"caixas",ROLO:"rolos",ROLOS:"rolos"})[String(h.unidade||"").toUpperCase()]||h.unidade||"unidade não informada"}</td><td>{orig?.codigo||"—"} → {dest?.codigo||"—"}</td><td>{h.observacao||"—"}</td></tr>;
           })}</tbody></table></div>:<p className="minimal-hint">Nenhuma movimentação registrada nesta página para esta posição.</p>}
           <div className="roma-map-bar" style={{marginTop:12}}>{botao("Anterior",()=>setHistPagina(n=>Math.max(0,n-1)),false,histPagina===0)}<small>Página {histPagina+1} · até 20 registros</small>{botao("Próxima",()=>setHistPagina(n=>n+1),false,!histAtual.mais)}</div>
         </>}
@@ -2296,7 +2324,6 @@ function InteligenciaEstoque({ sessao, recarregar }) {
   const labels={ZERADO:"Zerado",SEM_MINIMO:"Sem mínimo",ABAIXO_MINIMO:"Abaixo do mínimo",NORMAL:"Normal",SEM_PREVISAO:"Sem previsão",ATE_7:"Até 7 dias",ATE_15:"Até 15 dias",ACIMA_15:"Acima de 15 dias",MOVI:"Saídas registradas no WMS",HISTORICO_ESTIMADO:"Estimativa pela planilha",INSUFICIENTE:"Dados insuficientes"};
   const cor=x=>["ZERADO","ATE_7"].includes(x)?"#ffaaaa":["ABAIXO_MINIMO","ATE_15","SEM_MINIMO","SEM_PREVISAO","HISTORICO_ESTIMADO"].includes(x)?"#f2ce83":"#a1e3d7";
   const unidadeNome=u=>({METROS:"metros",KG:"kg",UNIDADES:"unidades",CAIXAS:"caixas",ROLOS:"rolos"})[u]||u||"unidade não definida";
-  const nome=m=>[m.codigo,m.descricao,m.variante].filter(Boolean).join(" · ");
 
   useEffect(()=>{
     if(!sessao?.user?.id||!supabase)return;
@@ -2333,6 +2360,8 @@ function InteligenciaEstoque({ sessao, recarregar }) {
   },[materialHist,sessao?.user?.id,atualizacao,recarregar]);
 
   const materiais=dados?.materiais||[];
+  const distincao=romaDistincaoMateriais(materiais);
+  const nome=m=>romaNomeSemCodigo(m,distincao);
   const resumo=dados?.resumo||{};
   const hist=dados?.historico||{};
   const movi=dados?.movi||{};
@@ -2432,8 +2461,7 @@ function InteligenciaEstoque({ sessao, recarregar }) {
         </div>
         <p style={{color:"#9fb8c4",fontSize:12}}>{fmt(filtrados.length,0)} materiais encontrados.</p>
         {visiveis.map(m=><article key={m.material_id} style={cardStyle}>
-          <strong>Família: {m.familia||"Sem família"} · {unidadeNome(m.unidade)}</strong>
-          <p style={{margin:"12px 0"}}>{m.descricao}{m.variante?" — "+m.variante:""}</p>
+          <RomaCabecalhoMaterial titulo={"Família: "+(m.familia||"Sem família")+" · "+unidadeNome(m.unidade)} nome={nome(m)}/>
           <p style={{color:"#86efac",fontWeight:700,margin:"10px 0"}}>Saldo oficial: {valor(m.saldo_total,m.unidade)}</p>
           {Number(m.saldo_virtual)>0&&<p style={{color:"#f2ce83",fontSize:13,margin:"6px 0 10px"}}>Sem endereço físico: {valor(m.saldo_virtual,m.unidade)}</p>}
           {!m.unidade&&<p style={{color:"#f2ce83",fontSize:13,margin:"6px 0 10px"}}>Revisar unidade</p>}
@@ -2466,7 +2494,7 @@ function InteligenciaEstoque({ sessao, recarregar }) {
       {abaLocal==="historico"&&<div className="minimal-panel"><div className="minimal-panel-head"><div><h2>Histórico de saldos da planilha</h2><p className="minimal-hint" style={{margin:0}}>Saldos registrados na planilha antes do novo sistema de movimentações. Eles não alteram o estoque atual.</p></div>{histRows.length>0&&<button type="button" onClick={()=>exportar("ROMA_WMS_Historico_"+(histMaterial?.codigo||"material"),["Data","Quantidade","Unidade"],histJanela.map(r=>[r.data_referencia,r.quantidade,r.unidade]))}>Exportar CSV</button>}</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,margin:"14px 0"}}>
           <input aria-label="Buscar material histórico" placeholder="Buscar código, nome ou família" value={busca} onChange={e=>setBusca(e.target.value)} style={filtrosEstilo}/>
-          <select aria-label="Material com histórico" value={materialHist} style={filtrosEstilo} onChange={e=>{setMaterialHist(e.target.value);setPaginaHist(0);}}><option value="">Selecione um material</option>{materiais.filter(m=>m.leituras_historico>0&&(m.material_id===materialHist||normalizar(busca).split(/\s+/).every(t=>normalizar([nome(m),m.familia].join(" ")).includes(t)))).map(m=><option key={m.material_id} value={m.material_id}>{nome(m)}</option>)}</select>
+          <select aria-label="Material com histórico" value={materialHist} style={filtrosEstilo} onChange={e=>{setMaterialHist(e.target.value);setPaginaHist(0);}}><option value="">Selecione um material</option>{materiais.filter(m=>m.leituras_historico>0&&(m.material_id===materialHist||normalizar(busca).split(/\s+/).every(t=>normalizar([m.codigo,nome(m),m.familia].join(" ")).includes(t)))).map(m=><option key={m.material_id} value={m.material_id}>{nome(m)}</option>)}</select>
           {seletor(janelaHist,v=>{setJanelaHist(v);setPaginaHist(0);},[["30","Últimos 30 dias do histórico"],["90","Últimos 90 dias do histórico"],["365","Últimos 365 dias do histórico"],["todos","Todo o período"]],"Janela de histórico")}
         </div>
         {carregandoHist&&<p role="status">Consultando histórico...</p>}{erroHist&&<p role="alert" style={{color:"#ffb0a8"}}>{erroHist}</p>}
@@ -2482,7 +2510,7 @@ function InteligenciaEstoque({ sessao, recarregar }) {
 }
 
 
-function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado, familiaMaterial=romaFamiliaPrincipal }) {
+function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado, familiaMaterial=romaFamiliaPrincipal,nomeCompletoMaterial,cabecalhoMaterial }) {
   const [lista,setLista]=useState([]);
   const [arquivos,setArquivos]=useState([]);
   const [mostrarArquivados,setMostrarArquivados]=useState(false);
@@ -2520,7 +2548,13 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
 
   const mapaMateriais=useMemo(()=>new Map(materiais.map(m=>[String(m.id),m])),[materiais]);
   const mapaEnderecos=useMemo(()=>new Map(enderecos.map(e=>[String(e.id),e])),[enderecos]);
-  const nomeMaterial=id=>{const m=mapaMateriais.get(String(id));return m?`${m.codigo||""} — ${romaFamiliaPrincipal(m)||"Sem família"} — ${m.descricao||"Material"}${m.variante?" · "+m.variante:""}`:`Material ${id}`;};
+  const nomeMaterial=id=>nomeCompletoMaterial(mapaMateriais.get(String(id)));
+  const textoBuscaMaterial=id=>{
+    const m=mapaMateriais.get(String(id));
+    return [m?.codigo,nomeMaterial(id),m?familiaMaterial(m):""].filter(Boolean).join(" ");
+  };
+  // Exportação mantém os identificadores originais para rastreabilidade.
+  const nomeMaterialExportacao=id=>{const m=mapaMateriais.get(String(id));return m?`${m.codigo||""} — ${romaFamiliaPrincipal(m)||"Sem família"} — ${m.descricao||"Material"}${m.variante?" · "+m.variante:""}`:`Material ${id}`;};
   const localNome=id=>mapaEnderecos.get(String(id))?.codigo||String(id);
   const normalizar=romaMapaNormalizar;
   const corresponde=(texto,termo)=>normalizar(termo).split(/\s+/).every(t=>normalizar(texto).includes(t));
@@ -2560,7 +2594,7 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
   const proximo=escopoEnderecos.find(e=>!["concluido","sincronizado"].includes(status(e.id))&&String(e.id)!==String(enderecoId));
   const enderecoVisivel=escopoEnderecos.filter(e=>filtro==="todos"||status(e.id)===filtro);
   const statusNome=s=>({pendente:"Pendente",andamento:"Em andamento",concluido:"Concluído",sincronizado:"Sincronizado"}[s]||s);
-  const materiaisEncontraveis=materiais.filter(m=>!itens.some(x=>String(x.material_id)===String(m.id))&&corresponde(`${nomeMaterial(m.id)} ${familiaMaterial(m)}`,busca)).slice(0,100);
+  const materiaisEncontraveis=materiais.filter(m=>!itens.some(x=>String(x.material_id)===String(m.id))&&corresponde(textoBuscaMaterial(m.id),busca)).slice(0,100);
   const limparExtra=()=>{setExtra({material_id:"",quantidade:"",observacao:""});setBusca("");};
   const escolherEndereco=id=>{setEnderecoId(id);setBuscaItem("");limparExtra();};
   function qtd(v){
@@ -2728,7 +2762,7 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
     setHistorico([...antigo.map(h=>({...h,origem:"auditoria"})),...novo.map(h=>({...h,origem:"motor"}))].sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em))));
   });}
   function exportarCsv(){
-    const rows=[["Endereço","Material","Tipo","Saldo na abertura","Primeira contagem","Segunda contagem","Contagem final","Diferença","Observação","Data da contagem"],...linhas.map(x=>[localNome(x.endereco_id),nomeMaterial(x.material_id),x.tipo,x.quantidade_snapshot,x.quantidade_contada??"",segunda(x)??"",valorFinal(x)??"",valorFinal(x)==null?"":Number(valorFinal(x))-Number(x.quantidade_snapshot),x.observacao||"",x.contado_em||""])];
+    const rows=[["Endereço","Material","Tipo","Saldo na abertura","Primeira contagem","Segunda contagem","Contagem final","Diferença","Observação","Data da contagem"],...linhas.map(x=>[localNome(x.endereco_id),nomeMaterialExportacao(x.material_id),x.tipo,x.quantidade_snapshot,x.quantidade_contada??"",segunda(x)??"",valorFinal(x)??"",valorFinal(x)==null?"":Number(valorFinal(x))-Number(x.quantidade_snapshot),x.observacao||"",x.contado_em||""])];
     const seguro=v=>{const s=String(v??"");return typeof v==="string"&&/^[\s]*[=+\-@\t\r]/.test(s)?"'"+s:s;};
     const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+seguro(v).replace(/"/g,'""')+'"').join(";")).join("\r\n");
     const u=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download="ROMA_WMS_Inventario_"+new Date().toISOString().slice(0,10)+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
@@ -2778,7 +2812,7 @@ function InventarioPorEndereco({ materiais, enderecos, sessao, onEstoqueAlterado
           <p className="inventory-subtitle"><strong>{local.codigo}</strong> · {local.descricao||""} · {statusNome(enderecoEstado)}</p>
           {!itens.length&&<p>Não há materiais previstos neste endereço. Confira o local antes de concluir.</p>}
           {itens.length>0&&<input placeholder="Buscar material neste endereço" value={buscaItem} onChange={e=>setBuscaItem(e.target.value)}/>}
-          {itens.filter(x=>corresponde(nomeMaterial(x.material_id),buscaItem)).map(item=><div className="inventory-item" key={item.id}><strong>{nomeMaterial(item.material_id)}</strong>{item.tipo==="extra"&&<small>Material adicional</small>}{!cego&&<small>Saldo na abertura: {item.quantidade_snapshot}</small>}
+          {itens.filter(x=>corresponde(textoBuscaMaterial(x.material_id),buscaItem)).map(item=><div className="inventory-item" key={item.id}><RomaCabecalhoMaterial titulo={cabecalhoMaterial(mapaMateriais.get(String(item.material_id)))} nome={nomeMaterial(item.material_id)} compacto/>{item.tipo==="extra"&&<small>Material adicional</small>}{!cego&&<small>Saldo na abertura: {item.quantidade_snapshot}</small>}
             <label>Quantidade física</label><div className="inventory-inputrow"><input inputMode="decimal" placeholder="Quantidade encontrada" value={quantidade(item)} disabled={!editavel||ocupado} onChange={e=>setQuantidades(p=>({...p,[chave(item)]:e.target.value}))}/><button type="button" disabled={!editavel||ocupado} onClick={()=>salvar(item)}>Salvar</button><button type="button" disabled={!editavel||ocupado} onClick={()=>setQuantidades(p=>({...p,[chave(item)]:"0"}))}>Não encontrado (0)</button></div>
             <label>Observação</label><input value={observacao(item)} maxLength={1000} disabled={!editavel||ocupado} onChange={e=>setObservacoes(p=>({...p,[chave(item)]:e.target.value}))} placeholder="Avaria, etiqueta, localização..."/>
             {item.quantidade_contada!=null&&<div className="inventory-actions"><small className="inventory-success">Salvo: {item.quantidade_contada}</small><button type="button" disabled={!editavel||ocupado} onClick={()=>abrirConfirmacao("desfazer",item)}>Desfazer salvamento</button></div>}
@@ -3324,12 +3358,14 @@ function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],mater
     return()=>{vivo=false};
   },[enderecoId,codigoMaterial,revisao,carregando]);
   const codigoEndereco=id=>enderecos.find(e=>String(e.id)===String(id))?.codigo||"Endereço não disponível";
-  const codigoMat=id=>materiais.find(m=>String(m.id)===String(id))?.codigo||"Material";
+  const distincao=useMemo(()=>romaDistincaoMateriais(materiais),[materiais]);
+  const codigoMat=id=>romaNomeSemCodigo(materiais.find(m=>String(m.id)===String(id)),distincao);
+  const nomePorCodigo=codigo=>romaNomeSemCodigo(materiais.find(m=>m.codigo===codigo),distincao);
   const statusVinculo=s=>({confirmado:"Confirmado",rejeitado:"Removido",pendente:"Pendente"})[s]||s||"Sem vínculo";
   function titulo(m){
-    if(m.tabela==="roma66_parametros_estoque")return "Estoque mínimo · "+m.chave.codigo_material;
+    if(m.tabela==="roma66_parametros_estoque")return "Estoque mínimo · "+nomePorCodigo(m.chave.codigo_material);
     if(m.tabela==="enderecos")return "Endereço · "+(m.depois?.codigo||m.antes?.codigo||"");
-    if(m.tabela==="vinculos_propostos")return "Vínculo · "+m.chave.codigo_material+" / "+m.chave.codigo_endereco;
+    if(m.tabela==="vinculos_propostos")return "Vínculo · "+nomePorCodigo(m.chave.codigo_material)+" / "+m.chave.codigo_endereco;
     return "Endereço preferencial · "+codigoMat(m.chave.material_id);
   }
   function valor(m,v){
@@ -3353,7 +3389,7 @@ function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],mater
   }
   return <div style={{border:"1px solid #294659",background:"#081e32",borderRadius:16,padding:15,margin:"10px 0",minWidth:0}}>
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}>
-      <strong>{codigoMaterial?"Histórico do estoque mínimo · "+codigoMaterial:"Histórico de versões do endereço"}</strong>
+      <strong>{codigoMaterial?"Histórico do estoque mínimo · "+nomePorCodigo(codigoMaterial):"Histórico de versões do endereço"}</strong>
       <div style={{display:"flex",gap:6,flexWrap:"wrap"}}><button type="button" style={botao} disabled={ocupado||consultando||carregando} onClick={()=>setRevisao(n=>n+1)}>Atualizar histórico</button>{onFechar&&<button type="button" style={botao} disabled={ocupado} onClick={onFechar}>Fechar</button>}</div>
     </div>
     <p style={{fontSize:12,color:"#b4cbd0",margin:"8px 0"}}>Últimas 40 edições desde a instalação do histórico. Restaure as mais recentes primeiro. Não altera saldos ou observações.</p>
@@ -3371,7 +3407,7 @@ function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],mater
   </div>;
 }
 
-function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,parametros,minimosDisponiveis,correspondeMaterial,nomeCompletoMaterial,quantidadeComUnidade,onAtualizar,onSalvarMinimo,carregando,materialInicial}) {
+function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,parametros,minimosDisponiveis,correspondeMaterial,nomeCompletoMaterial,cabecalhoMaterial,quantidadeComUnidade,onAtualizar,onSalvarMinimo,carregando,materialInicial}) {
   const [selecionado,setSelecionado]=useState("");
   const [busca,setBusca]=useState("");
   const [area,setArea]=useState("todas");
@@ -3483,7 +3519,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
   function retirarMaterial(i){
     if(i.q>0){iniciarTransferencia(i,true);return;}
     if(i.q!==0||!i.l)return setFalha("Confira o saldo local antes de retirar.");
-    if(window.confirm("Retirar "+i.m.codigo+" desta gaiola? O cadastro, o saldo total e o histórico do material serão preservados. Esta ação remove apenas a localização indicada.")){
+    if(window.confirm("Retirar "+nomeCompletoMaterial(i.m)+" desta gaiola? O cadastro, o saldo total e o histórico do material serão preservados. Esta ação remove apenas a localização indicada.")){
       setModo("");setMostrarHistorico(false);
       operar("REMOVER",{endereco_id:atual.id,material_id:i.id});
     }
@@ -3493,7 +3529,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
     if(!quantidadeValida)return setFalha("Confira a quantidade disponível. Para retirar da origem, transfira todo o saldo local.");
     const quantidade=quantidadeTransferencia;
     const retirar=removerOrigem||somenteLocalizacao;
-    const acao=somenteLocalizacao?"Mover somente a localização de "+transferencia.codigo:
+    const acao=somenteLocalizacao?"Mover somente a localização de "+nomeCompletoMaterial(transferencia):
       "Transferir "+quantidadeComUnidade(quantidade,transferencia.id,transferencia);
     if(!window.confirm(acao+" de "+atual.codigo+" para "+destinoSelecionado.codigo+"?"+(retirar?" O vínculo da origem será retirado; se era preferencial, o destino assumirá a preferência.":" O vínculo da origem será mantido.")+(somenteLocalizacao?" Nenhum saldo será movimentado.":" O saldo total do material não será alterado.")))return;
     const chave=[atual.id,transferencia.id,destino,quantidade,retirar].join("|");
@@ -3519,7 +3555,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
     trava.current=true;setOcupado(true);limpar();
     try{
       await onSalvarMinimo(i.m,valor);
-      setMensagem("Estoque mínimo geral de "+i.m.codigo+" atualizado.");
+      setMensagem("Estoque mínimo geral de "+nomeCompletoMaterial(i.m)+" atualizado.");
       setModo("");setMaterialMinimo("");setValorMinimo("");onAtualizar();
     }catch(e){setFalha(e.message||"Não foi possível salvar o mínimo.");}
     finally{setOcupado(false);trava.current=false;}
@@ -3573,7 +3609,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
             <div style={{maxHeight:280,overflowY:"auto",display:"grid",gap:5}}>
               {candidatos.slice(0,limite).map(m=>{const id=String(m.id),v=links.find(l=>l.codigo_material===m.codigo),ja=v?.situacao==="confirmado";return <label key={id} style={{display:"flex",gap:9,alignItems:"flex-start",padding:7,borderBottom:"1px solid #30434d",fontSize:13}}>
                 <input type="checkbox" checked={ja||marcados.includes(id)} disabled={ja||ocupado} onChange={ev=>setMarcados(old=>ev.target.checked?[...new Set([...old,id])]:old.filter(x=>x!==id))}/>
-                <span><strong>{m.codigo} — {nomeCompletoMaterial(m)}</strong><small style={{display:"block",color:"#a9c1ca"}}>Estoque total: {quantidadeComUnidade(saldoGeral(id),id,m)}{ja?" · Já vinculado":""}</small></span>
+                <span><RomaCabecalhoMaterial titulo={cabecalhoMaterial(m)} nome={nomeCompletoMaterial(m)} compacto/><small style={{display:"block",color:"#a9c1ca"}}>Estoque total: {quantidadeComUnidade(saldoGeral(id),id,m)}{ja?" · Já vinculado":""}</small></span>
               </label>})}
             </div>
             {candidatos.length>limite&&<button type="button" style={btn} onClick={()=>setLimite(n=>n+50)}>Mostrar mais materiais</button>}
@@ -3587,13 +3623,13 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
             {!erroHistorico&&!historico.length&&<small style={{color:"#a8c0c9"}}>Nenhuma alteração registrada nesta central.</small>}
             {historico.map(h=><div key={h.id} style={{padding:"7px 0",borderTop:"1px solid #344954",fontSize:13}}>
               <strong>{({CRIAR:"Endereço criado",EDITAR:"Descrição editada",VINCULAR:"Materiais vinculados",PREFERENCIAL:"Preferencial definido",REMOVER:"Vínculo removido",DESATIVAR:"Endereço desativado",REATIVAR:"Endereço reativado",TRANSFERIR:"Transferência de saldo"})[h.acao]||h.acao}</strong>
-              <small style={{display:"block",color:"#aac1ca"}}>{new Date(h.criado_em).toLocaleString("pt-BR")}{h.material_id&&byId.get(h.material_id)?" · "+byId.get(h.material_id).codigo:""}{Array.isArray(h.material_ids)?" · "+h.material_ids.length+" material(is)":""}{h.quantidade&&h.material_id?" · "+quantidadeComUnidade(Number(h.quantidade),h.material_id,byId.get(h.material_id)):""}</small>
+              <small style={{display:"block",color:"#aac1ca"}}>{new Date(h.criado_em).toLocaleString("pt-BR")}{h.material_id&&byId.get(h.material_id)?" · "+nomeCompletoMaterial(byId.get(h.material_id)):""}{Array.isArray(h.material_ids)?" · "+h.material_ids.length+" material(is)":""}{h.quantidade&&h.material_id?" · "+quantidadeComUnidade(Number(h.quantidade),h.material_id,byId.get(h.material_id)):""}</small>
             </div>)}
           </div>}
           <h4>Materiais nesta posição</h4>
           {!itens.length&&<p style={{color:"#b0c6ce"}}>Sem saldo ou materiais vinculados.</p>}
           {itens.map(i=><div key={i.id} style={{borderTop:"1px solid #344954",padding:"11px 0"}}>
-            <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><strong style={{fontSize:14}}>{i.m.codigo} — {nomeCompletoMaterial(i.m)}</strong><strong style={{fontSize:14}}>{quantidadeComUnidade(i.q,i.id,i.m)}</strong></div>
+            <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><RomaCabecalhoMaterial titulo={cabecalhoMaterial(i.m)} nome={nomeCompletoMaterial(i.m)} compacto/><strong style={{fontSize:14}}>{quantidadeComUnidade(i.q,i.id,i.m)}</strong></div>
             <small style={{color:pref.get(i.id)===String(atual.id)?"#8fe5bc":"#a8c0c9"}}>{pref.get(i.id)===String(atual.id)?"Endereço preferencial":i.l?.situacao==="confirmado"?"Vínculo confirmado":i.l?"Vínculo a conferir":"Saldo registrado sem vínculo confirmado"}</small>
             <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8,color:"#b5cdd3",fontSize:13}}>
               <span>Saldo geral: <strong>{quantidadeComUnidade(saldoGeral(i.id),i.id,i.m)}</strong></span>
@@ -3607,8 +3643,8 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
             </div>}
             {modo==="historicoMinimo"&&materialMinimo===i.id&&<Roma13CRevisoes key={i.m.codigo} codigoMaterial={i.m.codigo} enderecos={enderecos} materiais={materiais} formatarMinimo={n=>quantidadeComUnidade(n,i.id,i.m)} onAtualizar={onAtualizar} carregando={carregando} onFechar={cancelar}/>}
             {modo==="minimo"&&materialMinimo===i.id&&<div style={{...painel,marginTop:10}}>
-              <label style={{display:"block"}}>Estoque mínimo geral · {i.m.codigo}
-                <input style={{...fieldStyle,marginTop:6}} aria-label={"Estoque mínimo geral de "+i.m.codigo} inputMode="decimal" value={valorMinimo} onChange={ev=>setValorMinimo(ev.target.value)} placeholder="Sem mínimo definido"/>
+              <label style={{display:"block"}}>Estoque mínimo geral · {nomeCompletoMaterial(i.m)}
+                <input style={{...fieldStyle,marginTop:6}} aria-label={"Estoque mínimo geral de "+nomeCompletoMaterial(i.m)} inputMode="decimal" value={valorMinimo} onChange={ev=>setValorMinimo(ev.target.value)} placeholder="Sem mínimo definido"/>
               </label>
               <small style={{display:"block",color:"#a6bec6",marginTop:6}}>Vale para o estoque total desta matéria-prima, em todos os endereços. Deixe em branco para retirar o mínimo; zero é um valor válido. Não altera o saldo.</small>
               <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
@@ -4008,7 +4044,7 @@ export default function Home() {
         codigo_material: codigo, estoque_minimo: numero, observacao: observacaoEdit.trim()
       }]);
       setEditandoParametro(null);
-      setMensagemParametro(`Parâmetros de ${codigo} salvos com sucesso.`);
+      setMensagemParametro(`Parâmetros de ${nomeCompletoMaterial(materialByCode.get(codigo))} salvos com sucesso.`);
     }
     setSalvandoParametro(false);
   }
@@ -4085,9 +4121,13 @@ export default function Home() {
     const {vinculados,referenciasGrupo}=romaReferenciasMaterial(linksByMaterial.get(m.codigo)||[],enderecosByCode);
     return romaMapaCorresponde([textoMaterial(m),...locais,...vinculados.map(v=>v.codigo_endereco),...referenciasGrupo.map(v=>v.codigo_endereco)].join(" "),termo);
   };
-  const nomeCompletoMaterial = (m) => {
-    const familia = romaFamiliaPrincipal(m,grupoMaterial(m));
-    return familia ? `${familia} — ${m.descricao}${m.variante ? ` (${m.variante})` : ""}` : `${m.descricao}${m.variante ? ` (${m.variante})` : ""}`;
+  const distincaoMateriais=useMemo(()=>romaDistincaoMateriais(materiais),[materiais]);
+  const nomeCompletoMaterial=m=>romaNomeSemCodigo(m,distincaoMateriais,m?grupoMaterial(m):"");
+  const cabecalhoMaterial=m=>{
+    if(!m)return "Família: Não identificada";
+    const familia=romaFamiliaPrincipal(m,grupoMaterial(m))||"Não identificada";
+    const classificacao=classificacaoPorCodigo.get(m.codigo);
+    return "Família: "+familia+(classificacao?.situacao?" · "+classificacao.situacao:(nomeUnidade(m.id)?" · "+nomeUnidade(m.id):""));
   };
   const enderecosPorId = useMemo(() => new Map(enderecos.map(e => [e.id, e])), [enderecos]);
   const locaisPorMaterial = useMemo(() => {
@@ -4378,10 +4418,15 @@ export default function Home() {
 .roma-shell .login-panel .hud-login-head,.roma-shell .login-panel .hud-divider{display:none!important}
 .roma-shell .login-panel button[type=submit]{background:#53b8b7!important;color:#07151b!important;border:1px solid #53b8b7!important}
 /* 15-A: maintain the original Materials cards and add compact stock information. */
-.roma-est-mat-metricas{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 18px;padding:10px 0;border-top:1px solid #23516a;border-bottom:1px solid #23516a}
+.roma-est-mat-metricas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px;padding:18px 0;border-top:1px solid #23516a;border-bottom:1px solid #23516a}
+.roma-shell .emerald-content .roma-cabecalho-material{display:block;min-width:0;overflow-wrap:anywhere}
+.roma-shell .emerald-content .roma-cabecalho-material>strong{display:block;color:#b3efff;font-weight:700;font-size:1.08em;line-height:1.45}
+.roma-shell .emerald-content .roma-cabecalho-material>.roma-material-name{display:block;color:#edf5ff;margin:14px 0 12px;line-height:1.5}
+.roma-shell .emerald-content .roma-cabecalho-material.compacto>.roma-material-name{margin:7px 0 9px}
+.roma-shell .emerald-content .roma-cabecalho-material.compacto>strong{font-size:1em}
 .roma-est-mat-metricas>div{min-width:0;display:grid;gap:4px}
-.roma-est-mat-metricas span{font-size:12px;color:#a7cbd8}
-.roma-est-mat-metricas b{font-size:14px;font-weight:650;overflow-wrap:anywhere}
+.roma-est-mat-metricas span{font-size:13px;color:#a7cbd8}
+.roma-est-mat-metricas b{font-size:15px;font-weight:650;overflow-wrap:anywhere}
 .roma-est-mat-rodape{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #23516a;margin-top:12px;padding-top:12px}
 .roma-shell .roma-est-mat-rodape button{padding:7px 12px!important;font-size:13px!important;border-radius:6px!important;background:#1a2d36!important;color:#c9e8e9!important;border:1px solid #48616a!important;box-shadow:none!important;text-shadow:none!important;max-width:100%;white-space:normal}
 .roma-shell .roma-est-mat-rodape .roma-est-mat-editar{background:#125d88!important;color:#fff!important;border-color:#54c8ee!important}
@@ -4588,7 +4633,7 @@ export default function Home() {
                 </div>
                 <div className="minimal-grid">
                   <section className="minimal-panel"><h2>Setores do almoxarifado</h2><div className="minimal-sectors">{[["A01","Corredor"],["A02","Mezanino"],["A03","Pós-mezanino"],["A04","Espumas"]].map(([code,name])=><button key={code} type="button" onClick={()=>{setBuscaEndereco(code);setAba("enderecos")}}><strong>{code}</strong><small>{name}</small></button>)}</div><p className="minimal-hint">Clique em um setor para consultar seus endereços cadastrados.</p></section>
-                  <section className="minimal-panel"><div className="minimal-panel-head"><h2>Movimentações</h2><button type="button" onClick={()=>setAba("movimentacoes")}>+ Nova</button></div><div className="minimal-table-scroll"><table><thead><tr><th>Material</th><th>Tipo</th><th>Qtd.</th></tr></thead><tbody>{historicoMov.slice(0,5).map(h=><tr key={h.id}><td>{h.material_nome||h.material||h.codigo_material||"Registro"}</td><td>{h.tipo||"—"}</td><td>{Number(h.quantidade||0).toLocaleString("pt-BR")}</td></tr>)}{!historicoMov.length&&<tr><td colSpan={3}>Nenhuma movimentação registrada.</td></tr>}</tbody></table></div></section>
+                  <section className="minimal-panel"><div className="minimal-panel-head"><h2>Movimentações</h2><button type="button" onClick={()=>setAba("movimentacoes")}>+ Nova</button></div><div className="minimal-table-scroll"><table><thead><tr><th>Material</th><th>Tipo</th><th>Qtd.</th></tr></thead><tbody>{historicoMov.slice(0,5).map(h=><tr key={h.id}><td>{nomeCompletoMaterial(materialById.get(h.material_id)||materialByCode.get(h.codigo_material))}</td><td>{h.tipo||"—"}</td><td>{Number(h.quantidade||0).toLocaleString("pt-BR")}</td></tr>)}{!historicoMov.length&&<tr><td colSpan={3}>Nenhuma movimentação registrada.</td></tr>}</tbody></table></div></section>
                   <section className="minimal-panel minimal-wide"><h2>Acesso rápido</h2><div className="minimal-shortcuts">{[["Consultar estoque","estoque"],["Endereçamento","enderecos"],["Movimentações","movimentacoes"],["Planta do almoxarifado","planta"],["Visão geral","painel"]].map(([label,id])=><button type="button" key={id} onClick={()=>setAba(id)}>{label}</button>)}</div></section>
                 </div>
                 <p className="minimal-footnote">Dados consultados do Supabase. Posições de estoque não representam a soma de unidades de materiais diferentes.</p>
@@ -4629,7 +4674,7 @@ export default function Home() {
                 <p style={{color:"#a7cbd8",fontSize:12,margin:"8px 0"}}>Diferença = saldo atual menos estoque mínimo. Endereços de referência não representam, por si só, saldo físico confirmado.</p>
                 {masterEnderecos&&historicoMinimoEstoque&&<div id="roma13c-historico-estoque"><Roma13CRevisoes key={historicoMinimoEstoque} codigoMaterial={historicoMinimoEstoque} enderecos={enderecos} materiais={materiais} formatarMinimo={n=>{const m=materiais.find(x=>x.codigo===historicoMinimoEstoque);return m?quantidadeComUnidade(n,m.id,m):formatQuantidade(n)}} onAtualizar={()=>setRecarregar(n=>n+1)} carregando={carregando} onFechar={()=>setHistoricoMinimoEstoque("")}/></div>}
                 {mensagemParametro && <p role="status" style={{color:mensagemParametro.includes("salvos com sucesso")?"#86efac":"#fca5a5"}}>{mensagemParametro}</p>}
-                {editandoParametro&&!estoqueFiltrado.some(m=>m.codigo===editandoParametro)&&<div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",margin:"10px 0"}}><span>Edição em andamento: {editandoParametro}</span><button type="button" onClick={()=>{setBuscaEstoque(editandoParametro);setFamiliaSelecionada("");setFiltroEstoque("todos");}}>Localizar edição</button><button type="button" disabled={salvandoParametro} onClick={()=>{setEditandoParametro(null);setMensagemParametro("");}}>Cancelar edição</button></div>}
+                {editandoParametro&&!estoqueFiltrado.some(m=>m.codigo===editandoParametro)&&<div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",margin:"10px 0"}}><span>Edição em andamento: {nomeCompletoMaterial(materialByCode.get(editandoParametro))}</span><button type="button" onClick={()=>{setBuscaEstoque(editandoParametro);setFamiliaSelecionada("");setFiltroEstoque("todos");}}>Localizar edição</button><button type="button" disabled={salvandoParametro} onClick={()=>{setEditandoParametro(null);setMensagemParametro("");}}>Cancelar edição</button></div>}
                 <p style={{color:"#cbd5e1"}}>Resultados: {estoqueFiltrado.length} de {materiais.length} materiais cadastrados.</p>
                 {estoqueFiltrado.map(m=>{
                   const links=linksByMaterial.get(m.codigo)??[];
@@ -4645,10 +4690,8 @@ export default function Home() {
                   const statusLink=v=>v.situacao==="confirmado"?"Confirmado":romaReferenciaGrupo(v)?"Grupo de armazenamento informado · Gaiola exata a conferir":v.situacao==="pendente_conferencia"?"Pendente de conferência":v.situacao;
                   const editar=editandoParametro===m.codigo;
                   return <article key={m.id} style={cardStyle}>
-                    <strong>{m.codigo}</strong>
-                    <p style={{margin:"12px 0"}}>{nomeCompletoMaterial(m)}</p>
-                    {classificacaoPorCodigo.has(m.codigo)&&<p style={{color:"#a6e9ff",fontSize:14}}>Família: {grupoPorId.get(String(classificacaoPorCodigo.get(m.codigo).grupo_id))??"Não identificada"}{" · "}{classificacaoPorCodigo.get(m.codigo).situacao}</p>}
-                    {m.variante&&<small>{m.variante}</small>}
+                    <RomaCabecalhoMaterial titulo={cabecalhoMaterial(m)} nome={nomeCompletoMaterial(m)}/>
+                    {grupoMaterial(m)&&grupoMaterial(m)!==romaFamiliaPrincipal(m,grupoMaterial(m))&&<small style={{color:"#a6e9ff"}}>Grupo de classificação: {grupoMaterial(m)}</small>}
                     <p style={{color:"#86efac",fontWeight:700,margin:"10px 0"}}>Saldo total registrado: {quantidadeComUnidade(atual,m.id,m)}</p>
                     <div className="roma-est-mat-metricas">
                       <div><span>Estoque mínimo</span><b>{definido?quantidadeComUnidade(Number(minimo),m.id,m):"Não definido"}</b></div>
@@ -4678,15 +4721,15 @@ export default function Home() {
                     </div>
                     <div className="roma-est-mat-rodape">
                       {editar?<div style={{display:"grid",gap:9,width:"100%",minWidth:0}}>
-                        <label style={{fontSize:13}}>Estoque mínimo{unidade?" ("+unidade+")":""}<input aria-label={"Estoque mínimo "+m.codigo} value={minimoEdit} onChange={e=>setMinimoEdit(e.target.value)} placeholder="Em branco = não definido" style={{...fieldStyle,width:"100%"}} /></label>
-                        <label style={{fontSize:13}}>Observações<textarea aria-label={"Observações "+m.codigo} value={observacaoEdit} onChange={e=>setObservacaoEdit(e.target.value)} rows={3} style={{...fieldStyle,width:"100%"}} /></label>
+                        <label style={{fontSize:13}}>Estoque mínimo{unidade?" ("+unidade+")":""}<input aria-label={"Estoque mínimo "+nomeCompletoMaterial(m)} value={minimoEdit} onChange={e=>setMinimoEdit(e.target.value)} placeholder="Em branco = não definido" style={{...fieldStyle,width:"100%"}} /></label>
+                        <label style={{fontSize:13}}>Observações<textarea aria-label={"Observações "+nomeCompletoMaterial(m)} value={observacaoEdit} onChange={e=>setObservacaoEdit(e.target.value)} rows={3} style={{...fieldStyle,width:"100%"}} /></label>
                         {mensagemParametro&&<p role="status" style={{color:"#fca5a5",margin:0}}>{mensagemParametro}</p>}
                         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" className="roma-est-mat-editar" disabled={salvandoParametro} onClick={()=>salvarParametro(m.codigo)}>{salvandoParametro?"Salvando...":"Salvar"}</button><button type="button" disabled={salvandoParametro} onClick={()=>{setEditandoParametro(null);setMensagemParametro("");}}>Cancelar</button></div>
                       </div>:<>
                         <div style={{flex:"1 1 190px",minWidth:0,whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:13,color:"#cbd5e1"}}><span style={{color:"#a7cbd8"}}>Observações: </span>{parametro?.observacao||"Sem observações"}</div>
                         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-                          <button type="button" className="roma-est-mat-editar" disabled={salvandoParametro} onClick={()=>abrirParametro(m)} aria-label={"Editar estoque mínimo e observações de "+m.codigo}>Editar</button>
-                          {masterEnderecos&&<button type="button" onClick={()=>{setHistoricoMinimoEstoque(m.codigo);requestAnimationFrame(()=>document.getElementById("roma13c-historico-estoque")?.scrollIntoView({block:"nearest",behavior:"smooth"}));}} aria-label={"Histórico e desfazer mínimo de "+m.codigo}>Histórico / desfazer mínimo</button>}
+                          <button type="button" className="roma-est-mat-editar" disabled={salvandoParametro} onClick={()=>abrirParametro(m)} aria-label={"Editar estoque mínimo e observações de "+nomeCompletoMaterial(m)}>Editar</button>
+                          {masterEnderecos&&<button type="button" onClick={()=>{setHistoricoMinimoEstoque(m.codigo);requestAnimationFrame(()=>document.getElementById("roma13c-historico-estoque")?.scrollIntoView({block:"nearest",behavior:"smooth"}));}} aria-label={"Histórico e desfazer mínimo de "+nomeCompletoMaterial(m)}>Histórico / desfazer mínimo</button>}
                         </div>
                       </>}
                     </div>
@@ -4719,7 +4762,7 @@ export default function Home() {
                       <option value="">Selecione um material</option>
                       {materiais.filter(m => {
                         return correspondeMaterial(m, buscaMaterialMov) || String(m.id) === String(materialMov);
-                      }).map(m=><option key={m.id} value={m.id}>{m.codigo} — {nomeCompletoMaterial(m)}</option>)}
+                      }).map(m=><option key={m.id} value={m.id}>{nomeCompletoMaterial(m)}</option>)}
                     </select>
                     <small style={{display:"block",marginTop:6,opacity:.8}}>Busca universal: código, cor, nome, família, apresentação, endereço e sinônimos cadastrados. Depois selecione o material na lista.</small>
                   </label>
@@ -4786,15 +4829,15 @@ export default function Home() {
                 <h3 style={{marginTop:30}}>Últimas movimentações</h3>
                 {historicoMov.length === 0 && <p style={{color:"#a7cbd8"}}>Nenhuma movimentação registrada ou histórico indisponível.</p>}
                 {historicoMov.map(h=><article key={h.id} style={{...cardStyle,padding:12}}>
-                  <strong>{h.tipo} — {materialById.get(h.material_id)?.descricao ?? h.material_id}</strong>
+                  <RomaCabecalhoMaterial titulo={cabecalhoMaterial(materialById.get(h.material_id))} nome={nomeCompletoMaterial(materialById.get(h.material_id))} compacto/><strong>{h.tipo}</strong>
                   <p>{quantidadeComUnidade(h.quantidade,h.material_id,materialById.get(h.material_id))} · {new Date(h.criado_em).toLocaleString("pt-BR")}</p>
                   <small>Origem: {enderecos.find(e=>e.id===h.origem_endereco_id)?.codigo ?? "—"} · Destino: {enderecos.find(e=>e.id===h.destino_endereco_id)?.codigo ?? "—"}</small>
                 </article>)}
               </section>
             ) : aba === "inventario" ? (
-              <InventarioPorEndereco materiais={materiais} enderecos={enderecos} sessao={sessao} familiaMaterial={familiaMaterial} onEstoqueAlterado={()=>setRecarregar(n=>n+1)} />
+              <InventarioPorEndereco materiais={materiais} enderecos={enderecos} sessao={sessao} familiaMaterial={familiaMaterial} nomeCompletoMaterial={nomeCompletoMaterial} cabecalhoMaterial={cabecalhoMaterial} onEstoqueAlterado={()=>setRecarregar(n=>n+1)} />
             ) : aba === "planta" ? (
-              <PlantaOperacional materiais={materiais} enderecos={enderecos} vinculos={vinculos} referenciasSemGaiola={referenciasSemGaiola} saldos={saldos} parametros={parametros} familiaMaterial={familiaMaterial} nomeUnidade={nomeUnidade} sessao={sessao} recarregar={recarregar} carregando={carregando} avisos={avisos} onAtualizar={()=>setRecarregar(n=>n+1)} onEndereco={codigo=>{setBuscaEndereco(codigo);setAba("enderecos");}} />
+              <PlantaOperacional materiais={materiais} enderecos={enderecos} vinculos={vinculos} referenciasSemGaiola={referenciasSemGaiola} saldos={saldos} parametros={parametros} familiaMaterial={familiaMaterial} nomeUnidade={nomeUnidade} nomeCompletoMaterial={nomeCompletoMaterial} cabecalhoMaterial={cabecalhoMaterial} sessao={sessao} recarregar={recarregar} carregando={carregando} avisos={avisos} onAtualizar={()=>setRecarregar(n=>n+1)} onEndereco={codigo=>{setBuscaEndereco(codigo);setAba("enderecos");}} />
             ) : aba === "enderecos" ? (
               <section>
                 <div className="roma-kicker">Módulo 02 / localização</div><h2>Mapa de endereçamento</h2>
@@ -4802,7 +4845,7 @@ export default function Home() {
                   <button type="button" style={{padding:"10px 14px",borderRadius:8,border:"1px solid #4d747e",background:modoEndereco==="consulta"?"#28545b":"#192b35",color:"#d8efef"}} onClick={()=>setModoEndereco("consulta")}>Consultar por matéria-prima</button>
                   <button type="button" style={{padding:"10px 14px",borderRadius:8,border:"1px solid #4d747e",background:modoEndereco==="central"?"#28545b":"#192b35",color:"#d8efef"}} onClick={()=>{setMaterialCentral("");setModoEndereco("central");}}>Central de Endereços</button>
                 </div>}
-                {masterEnderecos&&modoEndereco==="central"?<CentralEnderecos13 materiais={materiais} enderecos={enderecos} vinculos={vinculos} saldos={saldos} preferencias={preferenciasEndereco} parametros={parametros} minimosDisponiveis={!avisos.some(a=>String(a).includes("roma66_parametros_estoque"))} correspondeMaterial={correspondeMaterial} nomeCompletoMaterial={nomeCompletoMaterial} quantidadeComUnidade={quantidadeComUnidade} onAtualizar={()=>setRecarregar(n=>n+1)} onSalvarMinimo={salvarMinimoCentral} carregando={carregando} materialInicial={materialCentral}/>:<>
+                {masterEnderecos&&modoEndereco==="central"?<CentralEnderecos13 materiais={materiais} enderecos={enderecos} vinculos={vinculos} saldos={saldos} preferencias={preferenciasEndereco} parametros={parametros} minimosDisponiveis={!avisos.some(a=>String(a).includes("roma66_parametros_estoque"))} correspondeMaterial={correspondeMaterial} nomeCompletoMaterial={nomeCompletoMaterial} cabecalhoMaterial={cabecalhoMaterial} quantidadeComUnidade={quantidadeComUnidade} onAtualizar={()=>setRecarregar(n=>n+1)} onSalvarMinimo={salvarMinimoCentral} carregando={carregando} materialInicial={materialCentral}/>:<>
                 <p>Endereços físicos ativos: <strong>{enderecos.filter(e=>e.ativo!==false&&!romaMapaVirtual(e)).length}</strong> · Confirmados: <strong>{enderecos.filter(e => e.confirmado === true && e.ativo!==false && !romaMapaVirtual(e)).length}</strong> · Vínculos confirmados: <strong>{vinculos.filter(v => v.situacao === "confirmado").length}</strong></p>
                 <p style={{ color: "#cbd5e1", lineHeight: 1.5 }}>Os saldos registrados e as referências de armazenamento são exibidos separadamente. Uma referência não altera o saldo oficial.</p>
                 <button type="button" onClick={() => setRecarregar(n => n + 1)} disabled={carregando} style={{ padding: "10px 16px", marginBottom: 14, background: "#0868a8", border: "1px solid #3ce9ff", color: "white", cursor: "pointer" }}>Atualizar estoque</button>
@@ -4812,7 +4855,7 @@ export default function Home() {
                   {materiaisEncontrados.map(m => {
                     const {fisicos, virtuais, semSaldoLocal, referenciasGrupo, referenciaSemGaiola, localConhecido, divergencias, detalhe} = enderecamentoMaterial(m);
                     return <div key={m.id} style={{ padding: "12px 0", borderBottom: "1px solid #28506b" }}>
-                      <strong>{m.codigo} — {nomeCompletoMaterial(m)}</strong>
+                      <RomaCabecalhoMaterial titulo={cabecalhoMaterial(m)} nome={nomeCompletoMaterial(m)} compacto/>
                       {fisicos.map(l => <p key={l.endereco.id} style={{ margin: "5px 0", color: l.endereco.ativo === false ? "#fcd34d" : "#86efac" }}>Saldo registrado em: {l.endereco.codigo}{l.endereco.ativo === false ? " (inativo)" : ""}{detalhe(l.endereco.codigo)} · Saldo local: {quantidadeComUnidade(l.quantidade, m.id, m)}</p>)}
                       {semSaldoLocal.map(v => <p key={v.codigo_endereco} style={{ margin: "5px 0", color: "#86efac" }}>Localização informada: {v.codigo_endereco}{detalhe(v.codigo_endereco)} · Sem saldo local registrado</p>)}
                       {referenciasGrupo.length>0&&<p style={{margin:"5px 0",color:"#86efac"}}>Grupo de armazenamento: {referenciasGrupo.map(v=>v.codigo_endereco).join(" / ")} · Gaiola exata a conferir</p>}
@@ -4855,7 +4898,7 @@ export default function Home() {
                        </p>
                       {itens.length === 0 ? <p style={{ fontSize: 14, color: "#cbd5e1" }}>Sem saldo físico registrado ou vínculo identificado neste endereço.</p> :
                         itens.map(item => <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "9px 0", borderBottom: "1px solid rgba(100,190,220,.18)" }}>
-                          <span>{item.material ? `${item.material.codigo} — ${nomeCompletoMaterial(item.material)}` : `Material ${item.id}`}</span>
+                          <span>{nomeCompletoMaterial(item.material)}</span>
                                                      <div style={{ textAlign: "right", flexShrink: 0 }}>
                              <strong style={{ whiteSpace: "nowrap", color: item.quantidade > 0 ? "#86efac" : "#fcd34d" }}>{quantidadeComUnidade(item.quantidade, item.id, item.material)}</strong>
                              {item.referencia&&<div style={{fontSize:12,color:"#a7cbd8"}}>{item.referencia}{item.quantidade<=0?" · sem saldo local":""}</div>}
@@ -4869,7 +4912,7 @@ export default function Home() {
                       <strong style={{ fontSize: 14 }}>Materiais vinculados: {links.length}</strong>
                       {links.length === 0 ? <p style={{ fontSize: 13, color: "#cbd5e1" }}>Nenhum material vinculado cadastrado.</p> :
                         links.map((v, i) => <p key={`${v.codigo_material}-${i}`} style={{ fontSize: 14, lineHeight: 1.5, marginBottom: 8 }}>
-                          {v.codigo_material} — {materialByCode.has(v.codigo_material)?nomeCompletoMaterial(materialByCode.get(v.codigo_material)):"Material não encontrado"}<span style={{display:"block"}}/>
+                          {nomeCompletoMaterial(materialByCode.get(v.codigo_material))}<span style={{display:"block"}}/>
                           <span style={{ color: v.situacao === "confirmado" ? "#86efac" : "#fcd34d", fontSize: 12 }}>{v.situacao === "confirmado" ? "Confirmado" : romaReferenciaGrupo(v) ? "Grupo de armazenamento informado" : v.situacao === "pendente_conferencia" ? "Pendente de conferência" : v.situacao}</span>
                         </p>)}
                     </div>
