@@ -3483,6 +3483,26 @@ function romaCentralOrganizar(lista) {
   }
   return [...grupos.values()].sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}));
 }
+// 16-G: apresentação exclusiva da A04. O código cadastrado identifica o paredão,
+// jamais o nome do material ou uma menção a paredão na descrição de outra posição.
+function romaCentralParedoes(grupo) {
+  const paredes=new Map(), demais=[];
+  const ordemDemais=["A04-MALHAS","A04-COLAS","A04-JUMBOS","A04-CARROS-ROLAO","A04-RECICLADOS"];
+  for(const p of [...grupo.esquerdo,...grupo.direito,...grupo.sem_lado]){
+    const codigo=String(p.e.codigo||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+    const achado=codigo.match(/^A04[-_]PAR(?:EDAO)?[-_ ]*(\d+)(?=$|[-_ ])/);
+    if(!achado){demais.push(p.e);continue;}
+    const numero=Number(achado[1]);
+    if(!Number.isSafeInteger(numero)||numero<1){demais.push(p.e);continue;}
+    if(!paredes.has(numero))paredes.set(numero,{numero,posicoes:[]});
+    paredes.get(numero).posicoes.push(p.e);
+  }
+  const comparar=(a,b)=>String(a.codigo||"").localeCompare(String(b.codigo||""),"pt-BR",{numeric:true,sensitivity:"base"});
+  for(const p of paredes.values())p.posicoes.sort(comparar);
+  const ordem=e=>{const i=ordemDemais.indexOf(String(e.codigo||"").toUpperCase());return i<0?ordemDemais.length:i;};
+  demais.sort((a,b)=>ordem(a)-ordem(b)||comparar(a,b));
+  return {paredoes:[...paredes.values()].sort((a,b)=>a.numero-b.numero),demais};
+}
 function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,parametros,minimosDisponiveis,correspondeMaterial,nomeCompletoMaterial,cabecalhoMaterial,quantidadeComUnidade,onAtualizar,onSalvarMinimo,carregando,materialInicial}) {
   const [selecionado,setSelecionado]=useState("");
   const [busca,setBusca]=useState("");
@@ -3701,6 +3721,22 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
       <div style={{fontSize:13,color:"#a6bec6",marginBottom:10}}>{lista.length} posições</div>
       {!lista.length&&<p style={{color:"#a6bec6"}}>Nenhuma posição encontrada.</p>}
       {gruposPosicoes.map(g=>{
+        if(String(g.area).toUpperCase()==="A04"){
+          const {paredoes,demais}=romaCentralParedoes(g);
+          return <section key={g.area} className="roma-central-area roma-central-a04" aria-label={romaRotuloArea(g.area)}>
+            <h3 className="roma-central-area-titulo">{romaRotuloArea(g.area)}</h3>
+            {paredoes.length>0&&<div className="roma-central-paredoes" aria-label="Paredões cadastrados">
+              {paredoes.map(p=><section key={p.numero} className="roma-central-paredao" aria-label={"Paredão "+String(p.numero).padStart(2,"0")}>
+                <h4 className="roma-central-lado-titulo">Paredão {String(p.numero).padStart(2,"0")}</h4>
+                <div className="roma-central-cards">{p.posicoes.map(cardPosicao)}</div>
+              </section>)}
+            </div>}
+            {demais.length>0&&<section className="roma-central-sem-lado roma-central-a04-demais">
+              <h4 className="roma-central-lado-titulo">Demais posições</h4>
+              <div className="roma-central-sem-lado-cards">{demais.map(cardPosicao)}</div>
+            </section>}
+          </section>;
+        }
         const temLados=g.esquerdo.length+g.direito.length>0;
         return <section key={g.area} className="roma-central-area" aria-label={g.area?romaRotuloArea(g.area):"Área sem identificação"}>
           <h3 className="roma-central-area-titulo">{g.area?romaRotuloArea(g.area):"Área sem identificação"}</h3>
@@ -4710,6 +4746,19 @@ export default function Home() {
 .roma-shell .emerald-content .roma-central-dialogo-conteudo{padding:18px;min-width:0;overflow-wrap:anywhere}
 @container (max-width:540px){.roma-shell .emerald-content .roma-central-lados{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:540px){.roma-shell .emerald-content .roma-central-lados{grid-template-columns:minmax(0,1fr)}.roma-shell .emerald-content .roma-central-dialogo{border-radius:0}}
+/* 16-G: somente A04 — um cartão de coluna por paredão cadastrado. */
+.roma-shell .emerald-content .roma-central-a04 .roma-central-paredoes{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;align-items:stretch
+}
+.roma-shell .emerald-content .roma-central-a04 .roma-central-paredao{
+  min-width:0;background:#102638;border:1px solid #294659;padding:10px;border-radius:14px
+}
+.roma-shell .emerald-content .roma-central-a04 .roma-central-paredao .roma-central-lado-titulo{
+  margin-bottom:10px!important
+}
+.roma-shell .emerald-content .roma-central-a04 .roma-central-a04-demais{margin-top:14px}
+@container (max-width:440px){.roma-shell .emerald-content .roma-central-a04 .roma-central-paredoes{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:440px){.roma-shell .emerald-content .roma-central-a04 .roma-central-paredoes{grid-template-columns:minmax(0,1fr)}}
 /* 16-E: cartão por endereço, sem lista duplicada. */
 .roma-shell .emerald-content .roma-linha-endereco-consulta{
   color:#cbd5e1;font-size:0.88em;line-height:1.55;overflow-wrap:anywhere;margin:8px 0 0
