@@ -3386,7 +3386,7 @@ function roma13ValidarMinimo(valor) {
   return inteira+(partes.length===2?"."+partes[1]:"");
 }
 
-function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],materiais=[],formatarMinimo,onAtualizar,carregando=false,onFechar}) {
+function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],materiais=[],formatarMinimo,onAtualizar,carregando=false,onFechar,onOcupado}) {
   const [registros,setRegistros]=useState([]);
   const [revisao,setRevisao]=useState(0);
   const [consultando,setConsultando]=useState(true);
@@ -3428,14 +3428,14 @@ function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],mater
   async function desfazer(g){
     if(trava.current||carregando||consultando)return;
     if(!window.confirm("Restaurar o estado anterior de todas as alterações desta edição? Nenhuma movimentação de estoque será desfeita."))return;
-    trava.current=true;setOcupado(true);setMensagem("");setErro("");
+    trava.current=true;setOcupado(true);onOcupado?.(true);setMensagem("");setErro("");
     try{
       const {data,error}=await supabase.rpc("roma13c_desfazer",{p_grupo:g});
       if(error)throw new Error(error.message);
       if(data?.status!=="ok")throw new Error("Resultado não confirmado. Atualize o histórico.");
       setMensagem("Edição desfeita. A versão anterior foi restaurada.");setRevisao(n=>n+1);onAtualizar();
     }catch(e){setErro(e.message||"Não foi possível restaurar. Atualize o histórico.");}
-    finally{trava.current=false;setOcupado(false);}
+    finally{trava.current=false;setOcupado(false);onOcupado?.(false);}
   }
   return <div style={{border:"1px solid #294659",background:"#081e32",borderRadius:16,padding:15,margin:"10px 0",minWidth:0}}>
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}>
@@ -3457,6 +3457,52 @@ function Roma13CRevisoes({enderecoId=null,codigoMaterial=null,enderecos=[],mater
   </div>;
 }
 
+// 16-F: agrupamento exclusivamente visual, sem deduzir localização pelo material.
+function romaCentralPosicao(e) {
+  const partes=String(e.codigo||"").toUpperCase().split(/[-_ ]+/);
+  const desc=romaMapaNormalizar(e.descricao).split(/\breferencia\s*:/)[0];
+  const lados=new Set();
+  if(partes.some(p=>["E","ESQUERDO"].includes(p)||/^E\d+$/.test(p))||/\blado esquerdo\b/.test(desc))lados.add("esquerdo");
+  if(partes.some(p=>["D","DIREITO"].includes(p)||/^D\d+$/.test(p))||/\blado direito\b/.test(desc))lados.add("direito");
+  const niveis=new Set();
+  if(partes.some(p=>["INF","INFERIOR"].includes(p))||/\b(?:nivel inferior|gaiola inferior|inferior,\s*lado)\b/.test(desc))niveis.add("inferior");
+  if(partes.some(p=>["SUP","SUPERIOR"].includes(p))||/\b(?:nivel superior|gaiola superior|superior,\s*lado)\b/.test(desc))niveis.add("superior");
+  return {lado:lados.size===1?[...lados][0]:"sem_lado",nivel:niveis.size===1?[...niveis][0]:"sem_nivel"};
+}
+function romaCentralOrganizar(lista) {
+  const grupos=new Map();
+  for(const e of lista){
+    // O código da área do cadastro mantém setores distintos; a organização não altera filtros.
+    const area=String(e.area||"").trim();
+    if(!grupos.has(area))grupos.set(area,{area,esquerdo:[],direito:[],sem_lado:[]});
+    const p=romaCentralPosicao(e);
+    grupos.get(area)[p.lado].push({e,nivel:p.nivel});
+  }
+  for(const g of grupos.values()){
+    for(const lado of ["esquerdo","direito","sem_lado"])g[lado].sort((a,b)=>String(a.e.codigo).localeCompare(String(b.e.codigo),"pt-BR",{numeric:true,sensitivity:"base"}));
+  }
+  return [...grupos.values()].sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}));
+}
+// 16-G: apresentação exclusiva da A04. O código cadastrado identifica o paredão,
+// jamais o nome do material ou uma menção a paredão na descrição de outra posição.
+function romaCentralParedoes(grupo) {
+  const paredes=new Map(), demais=[];
+  const ordemDemais=["A04-MALHAS","A04-COLAS","A04-JUMBOS","A04-CARROS-ROLAO","A04-RECICLADOS"];
+  for(const p of [...grupo.esquerdo,...grupo.direito,...grupo.sem_lado]){
+    const codigo=String(p.e.codigo||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+    const achado=codigo.match(/^A04[-_]PAR(?:EDAO)?[-_ ]*(\d+)(?=$|[-_ ])/);
+    if(!achado){demais.push(p.e);continue;}
+    const numero=Number(achado[1]);
+    if(!Number.isSafeInteger(numero)||numero<1){demais.push(p.e);continue;}
+    if(!paredes.has(numero))paredes.set(numero,{numero,posicoes:[]});
+    paredes.get(numero).posicoes.push(p.e);
+  }
+  const comparar=(a,b)=>String(a.codigo||"").localeCompare(String(b.codigo||""),"pt-BR",{numeric:true,sensitivity:"base"});
+  for(const p of paredes.values())p.posicoes.sort(comparar);
+  const ordem=e=>{const i=ordemDemais.indexOf(String(e.codigo||"").toUpperCase());return i<0?ordemDemais.length:i;};
+  demais.sort((a,b)=>ordem(a)-ordem(b)||comparar(a,b));
+  return {paredoes:[...paredes.values()].sort((a,b)=>a.numero-b.numero),demais};
+}
 function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,parametros,minimosDisponiveis,correspondeMaterial,nomeCompletoMaterial,cabecalhoMaterial,quantidadeComUnidade,onAtualizar,onSalvarMinimo,carregando,materialInicial}) {
   const [selecionado,setSelecionado]=useState("");
   const [busca,setBusca]=useState("");
@@ -3485,6 +3531,8 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
   const [mostrarHistorico,setMostrarHistorico]=useState(false);
   const [erroHistorico,setErroHistorico]=useState("");
   const pendente=useRef(null),trava=useRef(false);
+  const dialogoEndereco=useRef(null);
+  const [revisaoOcupada,setRevisaoOcupada]=useState(false);
   const btn={padding:"9px 12px",border:"1px solid #3a5970",borderRadius:9,background:"#112b3e",color:"#c9e8e9",fontWeight:600,cursor:"pointer",fontSize:13};
   const principal={...btn,background:"#55b1b7",borderColor:"#61c0c4",color:"#0e252c"};
   const perigo={...btn,borderColor:"#925c5a",color:"#f4aaaa"};
@@ -3492,6 +3540,21 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
   const grid={display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10};
   const todos=enderecos.filter(e=>!romaMapaVirtual(e));
   const atual=todos.find(e=>String(e.id)===String(selecionado));
+  const detalheAberto=Boolean(atual);
+  useEffect(()=>{
+    if(!detalheAberto)return;
+    const dialogo=dialogoEndereco.current;
+    if(!dialogo)return;
+    const foco=document.activeElement;
+    const overflow=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    if(!dialogo.open)dialogo.showModal();
+    return()=>{
+      if(dialogo.open)dialogo.close();
+      document.body.style.overflow=overflow;
+      if(foco?.isConnected&&typeof foco.focus==="function")foco.focus({preventScroll:true});
+    };
+  },[detalheAberto]);
   const ativos=materiais.filter(m=>m.ativo!==false);
   const byId=new Map(materiais.map(m=>[String(m.id),m]));
   const byCode=new Map(materiais.map(m=>[m.codigo,m]));
@@ -3512,6 +3575,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
     return ativosNaPos(e).some(v=>{const m=byCode.get(v.codigo_material);return m&&correspondeMaterial(m,busca);})||
       saldos.some(s=>String(s.endereco_id)===String(e.id)&&Number(s.quantidade)>0&&byId.get(String(s.material_id))&&correspondeMaterial(byId.get(String(s.material_id)),busca));
   });
+  const gruposPosicoes=romaCentralOrganizar(lista);
   const links=atual?ativosNaPos(atual):[];
   const ids=new Set([...links.map(v=>String(byCode.get(v.codigo_material)?.id||"")).filter(Boolean),
     ...saldos.filter(s=>atual&&String(s.endereco_id)===String(atual.id)&&Number(s.quantidade)!==0).map(s=>String(s.material_id))]);
@@ -3611,6 +3675,28 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
     finally{setOcupado(false);trava.current=false;}
   }
   const cancelar=()=>{setModo("");setMarcados([]);setTransferencia(null);setMaterialMinimo("");setValorMinimo("");limpar();};
+  function fecharDetalhe(){
+    if(ocupado||trava.current||revisaoOcupada)return;
+    if(["editar","vincular","minimo","transferir"].includes(modo)&&!window.confirm(pendente.current?"Fechar este painel? Confira o histórico de movimentações antes de repetir uma operação não confirmada.":"Fechar o painel sem salvar a edição em andamento?"))return;
+    setSelecionado("");setModo("");setMarcados([]);setTransferencia(null);setMaterialMinimo("");setValorMinimo("");setDestino("");setQ("");setMostrarHistorico(false);pendente.current=null;
+  }
+  const cardPosicao=e=><button type="button" className="roma-central-posicao" key={e.id} disabled={ocupado} onClick={()=>abrir(e)} style={{...btn,textAlign:"left",padding:11,borderColor:String(e.id)===String(selecionado)?"#79d9e2":"#294659",background:String(e.id)===String(selecionado)?"#214456":"#0c2539"}}>
+    <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><strong>{e.codigo}</strong><small style={{color:e.ativo===false?"#f7bc85":ocupada(e)?"#84d7ba":"#acc5ce"}}>{e.ativo===false?"Inativo":ocupada(e)?"Com saldo":"Sem saldo"}</small></div>
+    <div style={{fontSize:12,color:"#c0d1d6",marginTop:5}}>{romaDescricaoEndereco(e)}</div><small style={{color:"#9eb8c1"}}>{ativosNaPos(e).length} vínculos</small>
+  </button>;
+  const renderPosicoes=(posicoes,semLado=false)=>{
+    const temNivel=posicoes.some(p=>p.nivel!=="sem_nivel");
+    const niveis=[["inferior","Nível inferior"],["superior","Nível superior"],["sem_nivel","Sem nível identificado"]];
+    return niveis.map(([nivel,titulo])=>{
+      const itensNivel=posicoes.filter(p=>p.nivel===nivel);
+      if(!itensNivel.length)return null;
+      return <div key={nivel} className="roma-central-nivel">
+        {temNivel&&<h4 className="roma-central-nivel-titulo">{titulo}</h4>}
+        <div className={semLado?"roma-central-sem-lado-cards":"roma-central-cards"}>{itensNivel.map(p=>cardPosicao(p.e))}</div>
+      </div>;
+    });
+  };
+  const feedback=<>{mensagem&&<p role="status" style={{color:"#8fe5bc",margin:0}}>{mensagem}</p>}{falha&&<p role="alert" style={{color:"#ffabab",margin:0}}>{falha}</p>}</>;
   return <section style={{display:"grid",gap:14}} aria-label="Central de Endereços">
     <div style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"center",flexWrap:"wrap"}}>
       <h2 style={{margin:0}}>Central de Endereços</h2>
@@ -3621,8 +3707,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
       <select style={fieldStyle} aria-label="Filtrar área" value={area} onChange={e=>setArea(e.target.value)}><option value="todas">Todas as áreas</option>{areas.map(a=><option key={a} value={a}>{romaRotuloArea(a)}</option>)}</select>
       <select style={fieldStyle} aria-label="Filtrar situação" value={status} onChange={e=>setStatus(e.target.value)}><option value="ativos">Endereços ativos</option><option value="vazios">Sem saldo</option><option value="inativos">Inativos</option><option value="todos">Todos</option></select>
     </div>
-    {mensagem&&<p role="status" style={{color:"#8fe5bc",margin:0}}>{mensagem}</p>}
-    {falha&&<p role="alert" style={{color:"#ffabab",margin:0}}>{falha}</p>}
+    {!detalheAberto&&feedback}
     {modo==="criar"&&<div style={painel}>
       <h3 style={{marginTop:0}}>Cadastrar endereço físico</h3>
       <div style={grid}>
@@ -3632,23 +3717,53 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
       </div>
       <div style={{display:"flex",gap:8,marginTop:12}}><button type="button" style={principal} disabled={ocupado||carregando||!novoCodigo.trim()||!novaArea.trim()||!novaDescricao.trim()} onClick={criarOuEditar}>Cadastrar</button><button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button></div>
     </div>}
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(280px,1fr))",gap:14,alignItems:"start"}}>
-      <div style={painel}>
-        <div style={{fontSize:13,color:"#a6bec6",marginBottom:10}}>{lista.length} posições</div>
-        <div style={{maxHeight:560,overflowY:"auto",display:"grid",gap:8}}>
-          {lista.map(e=><button type="button" key={e.id} disabled={ocupado} onClick={()=>abrir(e)} style={{...btn,textAlign:"left",padding:11,borderColor:String(e.id)===String(selecionado)?"#79d9e2":"#294659",background:String(e.id)===String(selecionado)?"#214456":"#0c2539"}}>
-            <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><strong>{e.codigo}</strong><small style={{color:e.ativo===false?"#f7bc85":ocupada(e)?"#84d7ba":"#acc5ce"}}>{e.ativo===false?"Inativo":ocupada(e)?"Com saldo":"Sem saldo"}</small></div>
-            <div style={{fontSize:12,color:"#c0d1d6",marginTop:5}}>{romaDescricaoEndereco(e)}</div><small style={{color:"#9eb8c1"}}>{ativosNaPos(e).length} vínculos</small>
-          </button>)}
-          {!lista.length&&<p style={{color:"#a6bec6"}}>Nenhuma posição encontrada.</p>}
-        </div>
+    <div style={painel} className="roma-central-posicoes">
+      <div style={{fontSize:13,color:"#a6bec6",marginBottom:10}}>{lista.length} posições</div>
+      {!lista.length&&<p style={{color:"#a6bec6"}}>Nenhuma posição encontrada.</p>}
+      {gruposPosicoes.map(g=>{
+        if(String(g.area).toUpperCase()==="A04"){
+          const {paredoes,demais}=romaCentralParedoes(g);
+          return <section key={g.area} className="roma-central-area roma-central-a04" aria-label={romaRotuloArea(g.area)}>
+            <h3 className="roma-central-area-titulo">{romaRotuloArea(g.area)}</h3>
+            {paredoes.length>0&&<div className="roma-central-paredoes" aria-label="Paredões cadastrados">
+              {paredoes.map(p=><section key={p.numero} className="roma-central-paredao" aria-label={"Paredão "+String(p.numero).padStart(2,"0")}>
+                <h4 className="roma-central-lado-titulo">Paredão {String(p.numero).padStart(2,"0")}</h4>
+                <div className="roma-central-cards">{p.posicoes.map(cardPosicao)}</div>
+              </section>)}
+            </div>}
+            {demais.length>0&&<section className="roma-central-sem-lado roma-central-a04-demais">
+              <h4 className="roma-central-lado-titulo">Demais posições</h4>
+              <div className="roma-central-sem-lado-cards">{demais.map(cardPosicao)}</div>
+            </section>}
+          </section>;
+        }
+        const temLados=g.esquerdo.length+g.direito.length>0;
+        return <section key={g.area} className="roma-central-area" aria-label={g.area?romaRotuloArea(g.area):"Área sem identificação"}>
+          <h3 className="roma-central-area-titulo">{g.area?romaRotuloArea(g.area):"Área sem identificação"}</h3>
+          {temLados&&<div className="roma-central-lados">
+            {[["esquerdo","Lado esquerdo"],["direito","Lado direito"]].map(([lado,titulo])=><section className="roma-central-lado" key={lado} aria-label={titulo}>
+              <h4 className="roma-central-lado-titulo">{titulo}</h4>
+              {g[lado].length?renderPosicoes(g[lado]):<small className="roma-central-vazio">Nenhuma posição neste lado para os filtros atuais.</small>}
+            </section>)}
+          </div>}
+          {g.sem_lado.length>0&&<section className="roma-central-sem-lado">
+            <h4 className="roma-central-lado-titulo">{temLados?"Posições sem lado identificado":"Posições cadastradas"}</h4>
+            {renderPosicoes(g.sem_lado,true)}
+          </section>}
+        </section>;
+      })}
+    </div>
+    {atual&&<dialog ref={dialogoEndereco} className="roma-central-dialogo" aria-labelledby="roma-central-posicao-titulo" onCancel={ev=>{ev.preventDefault();fecharDetalhe();}}>
+      <div className="roma-central-dialogo-cabecalho">
+        <h3 id="roma-central-posicao-titulo" style={{margin:"0",overflowWrap:"anywhere"}}>{atual.codigo}</h3>
+        <button type="button" style={btn} autoFocus disabled={ocupado||revisaoOcupada} onClick={fecharDetalhe}>Fechar painel</button>
       </div>
-      <div style={painel}>
-        {!atual?<p style={{color:"#a6bec6"}}>Selecione um endereço para gerenciar seus materiais.</p>:<>
-          <h3 style={{margin:"0 0 5px"}}>{atual.codigo}</h3><p style={{color:"#b9cdd3",margin:"0 0 12px"}}>{romaDescricaoEndereco(atual)}</p>
+      <div className="roma-central-dialogo-conteudo">
+        <p style={{color:"#b9cdd3",margin:"0 0 12px"}}>{romaDescricaoEndereco(atual)}</p>
+        {feedback}
           <div style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:14}}>
             <button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>{limpar();setMostrarHistorico(false);setNovaDescricao(atual.descricao||"");setModo("editar");}}>Editar descrição</button>
-            <button type="button" style={btn} onClick={()=>{if(!mostrarHistorico)cancelar();setMostrarHistorico(v=>!v);}}>{mostrarHistorico?"Fechar histórico":"Histórico / desfazer"}</button>
+            <button type="button" style={btn} disabled={revisaoOcupada} onClick={()=>{if(!mostrarHistorico)cancelar();setMostrarHistorico(v=>!v);}}>{mostrarHistorico?"Fechar histórico":"Histórico / desfazer"}</button>
             {atual.ativo!==false?<><button type="button" style={principal} disabled={ocupado||carregando} onClick={()=>{limpar();setMostrarHistorico(false);setMarcados([]);setModo("vincular");}}>+ Adicionar materiais</button><button type="button" style={perigo} disabled={ocupado||carregando||ocupada(atual)} title={ocupada(atual)?"Transfira os saldos antes de desativar":""} onClick={()=>{if(window.confirm("Desativar "+atual.codigo+"? O histórico será mantido."))operar("DESATIVAR",{endereco_id:atual.id});}}>Desativar endereço</button></>:<button type="button" style={principal} disabled={ocupado||carregando} onClick={()=>operar("REATIVAR",{endereco_id:atual.id})}>Reativar endereço</button>}
           </div>
           {modo==="editar"&&<div style={{...painel,marginBottom:12}}><label>Descrição<input style={fieldStyle} value={novaDescricao} onChange={e=>setNovaDescricao(e.target.value)} maxLength={500}/></label><div style={{display:"flex",gap:8,marginTop:8}}><button type="button" style={principal} disabled={ocupado||carregando||!novaDescricao.trim()} onClick={criarOuEditar}>Salvar descrição</button><button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button></div></div>}
@@ -3666,7 +3781,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
             <div style={{display:"flex",gap:8,marginTop:9,flexWrap:"wrap"}}><button type="button" style={principal} disabled={!marcados.length||ocupado||carregando} onClick={vincular}>Vincular {marcados.length} selecionado(s)</button><button type="button" style={btn} disabled={ocupado} onClick={cancelar}>Cancelar</button></div>
             <small style={{color:"#a6bec6"}}>A vinculação não altera o estoque.</small>
           </div>}
-          {mostrarHistorico&&<Roma13CRevisoes key={atual.id} enderecoId={atual.id} enderecos={enderecos} materiais={materiais} onAtualizar={onAtualizar} carregando={carregando}/>}
+          {mostrarHistorico&&<Roma13CRevisoes key={atual.id} enderecoId={atual.id} enderecos={enderecos} materiais={materiais} onAtualizar={onAtualizar} carregando={carregando} onOcupado={setRevisaoOcupada}/>}
           {mostrarHistorico&&<div style={{...painel,marginBottom:12,maxHeight:260,overflowY:"auto"}}>
             <h4 style={{marginTop:0}}>Histórico administrativo</h4>
             {erroHistorico&&<p role="alert" style={{color:"#ffabab"}}>{erroHistorico}</p>}
@@ -3691,7 +3806,7 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
               <button type="button" style={btn} disabled={ocupado||carregando||!minimosDisponiveis} onClick={()=>abrirMinimo(i)}>Editar estoque mínimo</button>
               <button type="button" style={btn} disabled={ocupado||carregando} onClick={()=>{limpar();setMostrarHistorico(false);setMaterialMinimo(i.id);setModo("historicoMinimo");}}>Histórico / desfazer mínimo</button>
             </div>}
-            {modo==="historicoMinimo"&&materialMinimo===i.id&&<Roma13CRevisoes key={i.m.codigo} codigoMaterial={i.m.codigo} enderecos={enderecos} materiais={materiais} formatarMinimo={n=>quantidadeComUnidade(n,i.id,i.m)} onAtualizar={onAtualizar} carregando={carregando} onFechar={cancelar}/>}
+            {modo==="historicoMinimo"&&materialMinimo===i.id&&<Roma13CRevisoes key={i.m.codigo} codigoMaterial={i.m.codigo} enderecos={enderecos} materiais={materiais} formatarMinimo={n=>quantidadeComUnidade(n,i.id,i.m)} onAtualizar={onAtualizar} carregando={carregando} onFechar={cancelar} onOcupado={setRevisaoOcupada}/>}
             {modo==="minimo"&&materialMinimo===i.id&&<div style={{...painel,marginTop:10}}>
               <label style={{display:"block"}}>Estoque mínimo geral · {nomeCompletoMaterial(i.m)}
                 <input style={{...fieldStyle,marginTop:6}} aria-label={"Estoque mínimo geral de "+nomeCompletoMaterial(i.m)} inputMode="decimal" value={valorMinimo} onChange={ev=>setValorMinimo(ev.target.value)} placeholder="Sem mínimo definido"/>
@@ -3740,9 +3855,8 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
               </div>
             </div>}
           </div>)}
-        </>}
       </div>
-    </div>
+    </dialog>}
   </section>;
 }
 
@@ -4612,6 +4726,39 @@ export default function Home() {
 }
 .roma-shell .emerald-content .roma-theme-address-results>div>strong{color:var(--roma16-heading)}
 
+/* 16-F: Central por lados, tarjetas originais, painel de gestão sob demanda. */
+.roma-shell .emerald-content .roma-central-posicoes{container-type:inline-size}
+.roma-shell .emerald-content .roma-central-area+.roma-central-area{border-top:1px solid #315064;padding-top:16px;margin-top:18px}
+.roma-shell .emerald-content .roma-central-area-titulo{margin:0 0 12px!important;color:#b3efff;overflow-wrap:anywhere}
+.roma-shell .emerald-content .roma-central-lados{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.roma-shell .emerald-content .roma-central-lado,.roma-shell .emerald-content .roma-central-sem-lado{min-width:0;background:#102638;border:1px solid #294659;padding:12px;border-radius:14px}
+.roma-shell .emerald-content .roma-central-lado-titulo{background:#18394c;color:#b3efff;text-transform:uppercase;text-align:center;margin:0 0 12px!important;padding:9px 8px;border-radius:8px;font-size:15px!important}
+.roma-shell .emerald-content .roma-central-nivel-titulo{color:#a9c9d9;text-transform:uppercase;font-size:12px!important;letter-spacing:.04em;margin:0 0 8px!important}
+.roma-shell .emerald-content .roma-central-nivel+.roma-central-nivel{margin-top:15px;padding-top:13px;border-top:1px solid #315064}
+.roma-shell .emerald-content .roma-central-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.roma-shell .emerald-content .roma-central-sem-lado{margin-top:14px}
+.roma-shell .emerald-content .roma-central-sem-lado-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:8px}
+.roma-shell .emerald-content .roma-central-posicao{width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.roma-shell .emerald-content .roma-central-vazio{display:block;color:#adc4ce;padding:8px 2px}
+.roma-shell .emerald-content .roma-central-dialogo{position:fixed;inset:0 0 0 auto;margin:0;width:min(680px,100%);height:100dvh;max-height:none;max-width:100%;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:0;border:1px solid #315064;border-radius:18px 0 0 18px;background:#0c2030;color:#e5f3ff;box-shadow:-20px 0 55px #020b15b0}
+.roma-shell .emerald-content .roma-central-dialogo::backdrop{background:rgba(2,10,18,.58)}
+.roma-shell .emerald-content .roma-central-dialogo-cabecalho{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:18px;background:#0c2030;border-bottom:1px solid #315064}
+.roma-shell .emerald-content .roma-central-dialogo-conteudo{padding:18px;min-width:0;overflow-wrap:anywhere}
+@container (max-width:540px){.roma-shell .emerald-content .roma-central-lados{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:540px){.roma-shell .emerald-content .roma-central-lados{grid-template-columns:minmax(0,1fr)}.roma-shell .emerald-content .roma-central-dialogo{border-radius:0}}
+/* 16-G: somente A04 — um cartão de coluna por paredão cadastrado. */
+.roma-shell .emerald-content .roma-central-a04 .roma-central-paredoes{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;align-items:stretch
+}
+.roma-shell .emerald-content .roma-central-a04 .roma-central-paredao{
+  min-width:0;background:#102638;border:1px solid #294659;padding:10px;border-radius:14px
+}
+.roma-shell .emerald-content .roma-central-a04 .roma-central-paredao .roma-central-lado-titulo{
+  margin-bottom:10px!important
+}
+.roma-shell .emerald-content .roma-central-a04 .roma-central-a04-demais{margin-top:14px}
+@container (max-width:440px){.roma-shell .emerald-content .roma-central-a04 .roma-central-paredoes{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:440px){.roma-shell .emerald-content .roma-central-a04 .roma-central-paredoes{grid-template-columns:minmax(0,1fr)}}
 /* 16-E: cartão por endereço, sem lista duplicada. */
 .roma-shell .emerald-content .roma-linha-endereco-consulta{
   color:#cbd5e1;font-size:0.88em;line-height:1.55;overflow-wrap:anywhere;margin:8px 0 0
