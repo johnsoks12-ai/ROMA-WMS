@@ -3894,17 +3894,51 @@ function CentralEnderecos13({materiais,enderecos,vinculos,saldos,preferencias,pa
   </section>;
 }
 
+// Combo 17-C: identificação visual, sem conceder permissões no navegador.
+async function roma17cPerfilVisual(cliente, usuarioId, respostaMaster) {
+  if (respostaMaster?.error || typeof respostaMaster?.data !== "boolean") return "indisponivel";
+  if (respostaMaster.data === true) return "master";
+  try {
+    const { data: perfil, error } = await cliente
+      .from("perfis")
+      .select("nome,papel,ativo")
+      .eq("id", usuarioId)
+      .maybeSingle();
+    if (error || perfil?.ativo !== true) return "indisponivel";
+    if (perfil.papel === "consulta" && perfil.nome === "Consulta ROMA WMS") return "temporario";
+    return "outro";
+  } catch {
+    return "indisponivel";
+  }
+}
+
 export default function Home() {
   const [sessao, setSessao] = useState(null);
   const conexaoSync=useRoma14dCanal(sessao?.user?.id);
   const [masterEnderecos,setMasterEnderecos]=useState(false);
+  const [perfilVisual,setPerfilVisual]=useState(null);
+  const perfilVisualAtual=perfilVisual?.usuarioId===sessao?.user?.id
+    ? perfilVisual?.tipo : "verificando";
+  const rotuloPerfilVisual=({master:"MASTER",temporario:"Teste Temporário",verificando:"Verificando perfil…",indisponivel:"Perfil não confirmado"})[perfilVisualAtual];
   const [preferenciasEndereco,setPreferenciasEndereco]=useState([]);
   const [modoEndereco,setModoEndereco]=useState("consulta");
   const [materialCentral,setMaterialCentral]=useState("");
   useEffect(()=>{
     setMasterEnderecos(false);setPreferenciasEndereco([]);
-    if(!sessao?.user?.id||!supabase)return;let alive=true;
-    supabase.rpc("roma13_pode_gerenciar_enderecos").then(({data,error})=>{if(alive)setMasterEnderecos(!error&&data===true)});
+    setPerfilVisual(null);
+    const usuarioId=sessao?.user?.id;
+    if(!usuarioId||!supabase)return;let alive=true;
+    supabase.rpc("roma13_pode_gerenciar_enderecos").then(async resposta=>{
+      if(!alive)return;
+      setMasterEnderecos(!resposta.error&&resposta.data===true);
+      const tipo=await roma17cPerfilVisual(supabase,usuarioId,resposta);
+      if(alive)setPerfilVisual({usuarioId,tipo});
+    }).catch(()=>{
+      if(alive){
+        setMasterEnderecos(false);
+        setPerfilVisual({usuarioId,tipo:"indisponivel"});
+      }
+    });
     return()=>{alive=false};
   },[sessao?.user?.id]);
   const [authReady, setAuthReady] = useState(false);
@@ -4584,6 +4618,9 @@ export default function Home() {
 .roma-shell .minimal-top p{color:#8ca1b0!important;font-size:13px!important;margin:0!important}
 .roma-shell .minimal-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .roma-shell .minimal-connected{font-size:11px;color:#8bcfbb;background:#142d2a;padding:9px 12px;border-radius:30px;white-space:nowrap}
+.roma-shell .minimal-profile{font-size:11px;font-weight:700;line-height:1.25;padding:8px 12px;border-radius:30px;white-space:nowrap;border:1px solid #35505a;color:#a6beca;background:#172933}
+.roma-shell .minimal-profile[data-perfil="temporario"]{color:#a7e3ff;background:#153a54;border-color:#407ca1}
+.roma-shell .minimal-profile[data-perfil="master"]{color:#ffc083;background:#402719;border-color:#a76b36}
 .roma-shell .minimal-tools button{border:1px solid #35505a!important;background:#1b3038!important;color:#d6f5f0!important;padding:9px 12px!important;border-radius:8px!important;font-size:12px!important}
 .roma-shell .minimal-home{color:#e9f0f5}
 .roma-shell .minimal-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 14px}
@@ -4872,7 +4909,7 @@ export default function Home() {
             <div className="emerald-content">
               <div className="minimal-top">
                 <div><div className="minimal-eyebrow">ROMA DUBLADOS</div><h1>{({painel:"Visão geral",estoque:"Estoque",enderecos:"Endereçamento",movimentacoes:"Movimentações",planta:"Planta do almoxarifado",inventario:"Inventário",compras:"Compras e Entregas",dashboard_compras:"Dashboard de Recebimentos",inteligencia:"Inteligência de estoque"})[aba]}</h1><p>Informações essenciais, sem excesso de elementos.</p></div>
-                <div className="minimal-tools"><span className="minimal-connected" role="status" title={conexaoSync==="tempo-real"?"Canal privado conectado; verificação de reserva a cada 15 segundos.":"Verificação automática a cada 15 segundos; o site continua funcionando mesmo sem o canal em tempo real."}>● {conexaoSync==="tempo-real"?"Tempo real conectado":"Atualização automática"}</span><button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
+                <div className="minimal-tools"><span className="minimal-connected" role="status" title={conexaoSync==="tempo-real"?"Canal privado conectado; verificação de reserva a cada 15 segundos.":"Verificação automática a cada 15 segundos; o site continua funcionando mesmo sem o canal em tempo real."}>● {conexaoSync==="tempo-real"?"Tempo real conectado":"Atualização automática"}</span>{rotuloPerfilVisual&&<span className="minimal-profile" data-perfil={perfilVisualAtual} role="status" title={perfilVisualAtual==="master"?"Acesso MASTER confirmado":perfilVisualAtual==="temporario"?"Conta temporária de consulta confirmada pelo Supabase":rotuloPerfilVisual}>{rotuloPerfilVisual}</span>}<button type="button" onClick={()=>setRecarregar(n=>n+1)} disabled={carregando}>Atualizar</button><button type="button" onClick={sair}>Sair</button></div>
               </div>
               {avisoSyncEstoque&&<p role="status" className="minimal-hint" style={{color:"#f2ce83",margin:"0 0 10px"}}>{avisoSyncEstoque}</p>}
               {aba === "compras" && <ComprasEntregas usuario={sessao?.user?.id} />}
